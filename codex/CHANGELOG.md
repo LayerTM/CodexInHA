@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Codex CLI 0.173.0 ([release notes](https://github.com/openai/codex/releases/tag/rust-v0.173.0)).
+- Home Assistant CLI 6.0.0 → [6.1.0](https://github.com/home-assistant/cli/releases/tag/6.1.0).
 - Node.js 26.13.1 → [26.14.0](https://github.com/nodejs/node/releases/tag/v26.14.0).
 
 ## 0.4.4
