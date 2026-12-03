@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Codex CLI 0.173.0 ([release notes](https://github.com/openai/codex/releases/tag/rust-v0.173.0)).
+- Node.js 26.13.1 → [26.14.0](https://github.com/nodejs/node/releases/tag/v26.14.0).
+
 ## 0.4.4
 
 - The morning briefing could say all was well while an alert condition held, such as a water leak. It is now given

@@ -67,11 +67,11 @@ RUN --mount=type=bind,source=build-tools/apt-install.sh,target=/tmp/apt-install.
 # differs from what was seen at the bump — however it came to differ — stops the
 # build instead of being installed.
 # upstream: nodejs lts-ready
-ARG NODE_VERSION=26.13.1
+ARG NODE_VERSION=26.14.0
 # upstream: nodejs-sha256 linux-x64
-ARG NODE_SHA256_AMD64=5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864
+ARG NODE_SHA256_AMD64=9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1
 # upstream: nodejs-sha256 linux-arm64
-ARG NODE_SHA256_ARM64=89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd
+ARG NODE_SHA256_ARM64=99064162db575e6a4cf77a6c34ea278b41d535808078766ec6ebd833915e872b
 RUN arch="$(dpkg --print-architecture)" \
     && case "${arch}" in \
          amd64) node_arch="x64";   expected="${NODE_SHA256_AMD64}" ;; \
