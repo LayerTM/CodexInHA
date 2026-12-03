@@ -119,10 +119,15 @@ def record_relock(directory: pathlib.Path, root: pathlib.Path) -> None:
     relocked.append(directory.relative_to(root))
 
 
+MISSING = None  # a table entry for a URL the upstream answers 404
+
+
 def run(root: pathlib.Path, table: dict[str, bytes], *argv: str, relock=record_relock, now: float | None = None) -> tuple[int, str]:
     def fetch(url: str) -> bytes:
         if url not in table:
-            raise pins.NotFound(f"could not read {url}: offline")
+            raise pins.PinError(f"could not read {url}: offline")
+        if table[url] is MISSING:
+            raise pins.NotFound(f"could not read {url}: HTTP Error 404: Not Found")
         return table[url]
 
     out = io.StringIO()
@@ -393,11 +398,11 @@ SECOND = "https://registry.npmjs.org/@openai/codex/0.172.0-win32-arm64"
 
 relocked.clear()
 root = repo(files=CLI_FILES)
-code, out = run(root, answers(**{CODEX: HALF, FIRST: b"{}"}), "check")
+code, out = run(root, answers(**{CODEX: HALF, FIRST: b"{}", SECOND: MISSING}), "check")
 check("an npm release whose platform build is not yet published is not proposed", (code, "0.171.0 -> " in out), (0, False))
 code, out = run(root, answers(**{CODEX: HALF, FIRST: b"{}", SECOND: b"{}"}), "check")
 check("the same release is proposed once every platform build resolves", (code, "0.171.0 -> 0.172.0" in out), (1, True))
-code, out = run(root, answers(**{CODEX: HALF, FIRST: b"{}"}), "bump")
+code, out = run(root, answers(**{CODEX: HALF, FIRST: b"{}", SECOND: MISSING}), "bump")
 check("a bump leaves the manifest alone while a platform build is missing",
       (code, json.loads((root / "addon/codex-cli/package.json").read_text())["dependencies"]["@openai/codex"], relocked),
       (0, "0.171.0", []))
@@ -482,9 +487,13 @@ code, _ = run(repo(SNAP_DOCKERFILE.replace(SNAP_OLD, "2026-11-01")), snapshots()
 check("a value that is not a snapshot timestamp is refused", code, 2)
 first = pins.Upstream(lambda url: snapshots()[url] if url in snapshots() else listing(), clock=lambda: epoch("20261101T120000Z"))
 check("early in a month the search looks back to the month before", first.snapshot() > "20261000", True)
-dec = lambda url: (_ for _ in ()).throw(pins.NotFound(f"could not read {url}: HTTP Error 404: Not Found")) if "month=12" in url else snapshots()[url]
-check("in the first hours of a month the month's 404 is an empty listing, so the search looks back",
-      pins.Upstream(dec, clock=lambda: epoch("20261201T003000Z")).snapshot(), "20261119T091200Z")
+FIRST_HOURS = epoch("20261201T003000Z")
+NO_DEC = {LISTING.format("debian", 12): MISSING, LISTING.format("debian-security", 12): MISSING}
+code, out = run(root, snapshots(**NO_DEC), "check", now=FIRST_HOURS)
+check("a month whose listing is 404 falls back to the month before (current month 404, previous month with links)",
+      (code, f"{SNAP_OLD} -> 20261119T091200Z" in out), (1, True))
+code, out = run(root, snapshots(**NO_DEC, **{LISTING.format("debian", 11): MISSING}), "check", now=FIRST_HOURS)
+check("both months 404 fails closed (exit 2)", code, 2)
 check("the epoch of a snapshot is the UTC time it names", pins.snapshot_epoch("20261119T000000Z"), 1795046400)
 
 print("github asset checksums")
