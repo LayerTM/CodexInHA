@@ -67,11 +67,11 @@ RUN --mount=type=bind,source=build-tools/apt-install.sh,target=/tmp/apt-install.
 # differs from what was seen at the bump — however it came to differ — stops the
 # build instead of being installed.
 # upstream: nodejs lts-ready
-ARG NODE_VERSION=26.13.1
+ARG NODE_VERSION=26.14.0
 # upstream: nodejs-sha256 linux-x64
-ARG NODE_SHA256_AMD64=5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864
+ARG NODE_SHA256_AMD64=9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1
 # upstream: nodejs-sha256 linux-arm64
-ARG NODE_SHA256_ARM64=89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd
+ARG NODE_SHA256_ARM64=99064162db575e6a4cf77a6c34ea278b41d535808078766ec6ebd833915e872b
 RUN arch="$(dpkg --print-architecture)" \
     && case "${arch}" in \
          amd64) node_arch="x64";   expected="${NODE_SHA256_AMD64}" ;; \
@@ -180,11 +180,11 @@ ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 
 # --- Home Assistant command-line tools (static, architecture-aware) ---
 # upstream: github-release home-assistant/cli
-ARG HA_CLI_VERSION=6.0.0
+ARG HA_CLI_VERSION=6.1.0
 # upstream: github-asset-sha256 home-assistant/cli ha_amd64
-ARG HA_CLI_SHA256_AMD64=faab39046723cb68d43e9d5c8ac5a2cf105f3ecb3f5c8a01c0999c2699c56489
+ARG HA_CLI_SHA256_AMD64=b270f4b994f2179a1090f14047cd48e7b5e58e825772f098fb9e05448f3992f7
 # upstream: github-asset-sha256 home-assistant/cli ha_aarch64
-ARG HA_CLI_SHA256_ARM64=514cd052627358d673842e6132d4d0fc88f246c1af767a895c2b529a153c0c59
+ARG HA_CLI_SHA256_ARM64=ced2ff7acaa83bb6eeca20c1350c63a0c4b1248cdfe3c59283165e90489bc891
 # upstream: github-release mikefarah/yq
 ARG YQ_VERSION=4.54.3
 # upstream: github-asset-sha256 mikefarah/yq yq_linux_amd64
