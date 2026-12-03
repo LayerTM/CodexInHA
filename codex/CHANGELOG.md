@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.4.5
 
 - ha-agent-core 0.16.2 ([release notes](https://github.com/LayerTM/ha-agent-core/releases/tag/v0.16.2)): the console's terminal socket uses `ws` 8.23.1 and the dashboard screenshot helper `playwright-core` 1.65.2.
 - Codex CLI 0.173.0 ([release notes](https://github.com/openai/codex/releases/tag/rust-v0.173.0)).
-- Home Assistant CLI 6.0.0 → [6.1.0](https://github.com/home-assistant/cli/releases/tag/6.1.0).
+- Home Assistant CLI 6.0.0 → [6.1.1](https://github.com/home-assistant/cli/releases/tag/6.1.1).
+- The image takes its Debian packages from the 2026-12-02 snapshot (was 2026-11-26).
 - Node.js 26.13.1 → [26.14.0](https://github.com/nodejs/node/releases/tag/v26.14.0).
 
 ## 0.4.4
