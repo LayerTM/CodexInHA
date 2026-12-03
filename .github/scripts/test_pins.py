@@ -122,7 +122,7 @@ def record_relock(directory: pathlib.Path, root: pathlib.Path) -> None:
 def run(root: pathlib.Path, table: dict[str, bytes], *argv: str, relock=record_relock, now: float | None = None) -> tuple[int, str]:
     def fetch(url: str) -> bytes:
         if url not in table:
-            raise pins.PinError(f"could not read {url}: offline")
+            raise pins.NotFound(f"could not read {url}: offline")
         return table[url]
 
     out = io.StringIO()
@@ -191,9 +191,10 @@ check("5xx, a network error, a timeout and a cut answer are retried with a growi
       (b"v", 4, [2, 5, 15]))
 check("a cut-off body is retried", fetch_with(http.client.IncompleteRead(b""), b"v"), (b"v", 2, [2]))
 result, calls, waits = fetch_with(status(404), b"v")
-check("a 404 fails at once", (type(result), calls, waits), (pins.PinError, 1, []))
+check("a 404 fails at once", (type(result), calls, waits), (pins.NotFound, 1, []))
 check("the failure names the URL and the answer",
       "https://registry.example/pkg" in str(result) and "404" in str(result), True)
+check("a 404 is told apart from other failures", isinstance(result, pins.NotFound), True)
 result, calls, waits = fetch_with(*[status(429)] * 4)
 check("a failure that does not pass is reported after the last wait",
       (type(result), calls, waits, "429" in str(result)), (pins.PinError, 4, [2, 5, 15], True))
@@ -385,6 +386,22 @@ check("a CLI bump moves the manifest's version and re-locks that directory, so t
 code, out = run(repo(files=CLI_FILES), answers(**{CODEX: b'{"version": "0.172.0"}'}), "check")
 check("check reports the CLI behind its upstream", (code, "0.171.0 -> 0.172.0" in out), (1, True))
 
+HALF = (b'{"version": "0.172.0", "optionalDependencies": {"@openai/codex-linux-x64": "npm:@openai/codex@0.172.0-linux-x64", '
+        b'"@openai/codex-win32-arm64": "npm:@openai/codex@0.172.0-win32-arm64"}}')
+FIRST = "https://registry.npmjs.org/@openai/codex/0.172.0-linux-x64"
+SECOND = "https://registry.npmjs.org/@openai/codex/0.172.0-win32-arm64"
+
+relocked.clear()
+root = repo(files=CLI_FILES)
+code, out = run(root, answers(**{CODEX: HALF, FIRST: b"{}"}), "check")
+check("an npm release whose platform build is not yet published is not proposed", (code, "0.171.0 -> " in out), (0, False))
+code, out = run(root, answers(**{CODEX: HALF, FIRST: b"{}", SECOND: b"{}"}), "check")
+check("the same release is proposed once every platform build resolves", (code, "0.171.0 -> 0.172.0" in out), (1, True))
+code, out = run(root, answers(**{CODEX: HALF, FIRST: b"{}"}), "bump")
+check("a bump leaves the manifest alone while a platform build is missing",
+      (code, json.loads((root / "addon/codex-cli/package.json").read_text())["dependencies"]["@openai/codex"], relocked),
+      (0, "0.171.0", []))
+
 print("core.lock.json")
 CORE = "https://api.github.com/repos/Example/core/releases/latest"
 
@@ -465,6 +482,9 @@ code, _ = run(repo(SNAP_DOCKERFILE.replace(SNAP_OLD, "2026-11-01")), snapshots()
 check("a value that is not a snapshot timestamp is refused", code, 2)
 first = pins.Upstream(lambda url: snapshots()[url] if url in snapshots() else listing(), clock=lambda: epoch("20261101T120000Z"))
 check("early in a month the search looks back to the month before", first.snapshot() > "20261000", True)
+dec = lambda url: (_ for _ in ()).throw(pins.NotFound(f"could not read {url}: HTTP Error 404: Not Found")) if "month=12" in url else snapshots()[url]
+check("in the first hours of a month the month's 404 is an empty listing, so the search looks back",
+      pins.Upstream(dec, clock=lambda: epoch("20261201T003000Z")).snapshot(), "20261119T091200Z")
 check("the epoch of a snapshot is the UTC time it names", pins.snapshot_epoch("20261119T000000Z"), 1795046400)
 
 print("github asset checksums")
