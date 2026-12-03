@@ -120,6 +120,10 @@ class PinError(Exception):
     """A pin that cannot be read, or an upstream that cannot be asked."""
 
 
+class NotFound(PinError):
+    """The upstream answered 404: what was asked for is not published (yet)."""
+
+
 def version_key(value: str) -> tuple[int, ...]:
     return tuple(int(part) for part in value.split("."))
 
@@ -176,7 +180,8 @@ def http_get(url: str, sleep=time.sleep) -> bytes:
         except Exception as err:  # noqa: BLE001 — every failure is reported, none is swallowed
             backoff = next(waits, None)
             if backoff is None or not transient(err):
-                raise PinError(f"could not read {url}: {err}") from err
+                missing = isinstance(err, urllib.error.HTTPError) and err.code == 404
+                raise (NotFound if missing else PinError)(f"could not read {url}: {err}") from err
             sleep(retry_wait(err, backoff))
 
 
@@ -223,7 +228,12 @@ class Upstream:
             return clean_version(self.text(url, "info", "version"), url)
         if kind == "npm" and len(args) == 1:
             url = f"https://registry.npmjs.org/{args[0]}/latest"
-            return clean_version(self.text(url, "version"), url)
+            version = clean_version(self.text(url, "version"), url)
+            # the registry lists the main package before its platform builds: a version is
+            # proposed only once every package it depends on optionally can be fetched
+            if version != pin.value and not self.fully_published(url):
+                return pin.value
+            return version
         if kind in ("github-release", "core-lock") and len(args) == 1:
             url = f"https://api.github.com/repos/{args[0]}/releases/latest"
             return clean_version(self.text(url, "tag_name"), url)
@@ -293,6 +303,23 @@ class Upstream:
             raise PinError(f"{index_url} is not an image index")
         return hashlib.sha256(body).hexdigest()
 
+    def fully_published(self, manifest_url: str) -> bool:
+        """Whether every optional dependency of the package version at manifest_url resolves."""
+        optional = self.json(manifest_url).get("optionalDependencies") or {}
+        if not isinstance(optional, dict):
+            raise PinError(f"{manifest_url} has optionalDependencies that are not an object")
+        for name, spec in optional.items():
+            target, version = name, spec
+            if isinstance(spec, str) and spec.startswith("npm:"):
+                target, _, version = spec[4:].rpartition("@")
+            if not isinstance(version, str) or not re.fullmatch(r"[0-9][0-9A-Za-z.+-]*", version):
+                continue  # a range names no one release to look for
+            try:
+                self.get(f"https://registry.npmjs.org/{target}/{version}")
+            except NotFound:
+                return False
+        return True
+
     def snapshot(self) -> str:
         """The newest timestamp that every archive apt reads has a snapshot for."""
         now = time.gmtime(self.clock())
@@ -302,7 +329,10 @@ class Upstream:
             # the month's first hours may have no snapshot yet: look one month back
             for year, month in ((now.tm_year, now.tm_mon), (now.tm_year - (now.tm_mon == 1), now.tm_mon - 1 or 12)):
                 url = f"https://snapshot.debian.org/archive/{archive}/?year={year}&month={month}"
-                found = SNAPSHOT_LINK.findall(self.get(url).decode("utf-8", "replace"))
+                try:  # a month with no snapshot yet is answered 404, not an empty page
+                    found = SNAPSHOT_LINK.findall(self.get(url).decode("utf-8", "replace"))
+                except NotFound:
+                    found = []
                 if found:
                     break
             if not found:
