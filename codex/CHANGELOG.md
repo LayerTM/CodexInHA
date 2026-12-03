@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.5
 
 - ha-agent-core 0.16.2 ([release notes](https://github.com/LayerTM/ha-agent-core/releases/tag/v0.16.2)): the console's terminal socket uses `ws` 8.23.1 and the dashboard screenshot helper `playwright-core` 1.65.2.
 - Codex CLI 0.173.0 ([release notes](https://github.com/openai/codex/releases/tag/rust-v0.173.0)).
