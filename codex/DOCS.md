@@ -181,6 +181,7 @@ reconciled on every start.
 | `api_key` | API-key authentication (see above). Stored encrypted by the Supervisor. |
 | `ha_token` | A Home Assistant Long-Lived Access Token (Profile → Security). Enables dashboard screenshots, `hass-cli`, `hass-mcp` — including its tools for reading **and editing** Lovelace dashboards — and WebSocket/REST access as you. Persists across updates. Optional. |
 | `core_certificate_sha256` | Optional. SHA-256 fingerprint of Home Assistant's HTTPS certificate, only for a certificate the app cannot verify and that is not in `/ssl` (see [Troubleshooting](#troubleshooting)). Empty by default |
+| `core_certificate_check` | `warn` (the default) or `enforce`, for Home Assistant served over HTTPS. `warn` connects even when the certificate cannot be verified and reports it (log and notification). `enforce` refuses the connection unless the certificate is trusted by you: pinned in `core_certificate_sha256` (when a pin is set, only the pin counts), kept under `/ssl`, or carrying a trusted public chain that names the same DNS names and IP addresses as a certificate under `/ssl`. The default stays `warn`; nothing changes it but you (see [Troubleshooting](#troubleshooting)). |
 | `bypass_permissions` | Start Codex with `--dangerously-bypass-approvals-and-sandbox` (fully autonomous): it stops asking you to approve what it does. The console runs without the CLI's own sandbox either way — it is your own session, and the boundary around it is the app container (and `protect_secrets`). This option decides the approval prompts. The prompt API is a different thing entirely: it always runs read-only (see below). |
 | `protect_secrets` | On by default. Codex can neither read nor change the files where Home Assistant keeps credentials. See [Security and privacy](#security-and-privacy) for the list and its limits. Takes effect at the next app start. |
 | `auto_update` | Update the CLI at every app start. Manual `update-codex` always works. |
@@ -455,7 +456,7 @@ changed without an app release.
 | `recovered` | how many succeeded only after a retry (a subset of the successes, never of `degraded`) |
 | `consecutive_ok` | successes since the last failure — proves a recovery by evidence instead of by a timer |
 | `consecutive_failed` | failures since the last success — makes a fresh outage visible before it has diluted the window enough to move the rate |
-| `last_reason` | why the most recent failure failed: a short token such as `model-error`, `timeout` or `auth-expired` (OpenAI no longer accepts the sign-in; see [When the sign-in stops working](#when-the-sign-in-stops-working)), or `ha-token-refused` (Home Assistant refused the token the read used: it was revoked, or it belongs to a non-administrator while the MCP Server requires an administrator), never prompt text or model output |
+| `last_reason` | why the most recent failure failed: a short token such as `model-error`, `timeout` or `auth-expired` (OpenAI no longer accepts the sign-in; see [When the sign-in stops working](#when-the-sign-in-stops-working)), `ha-token-refused` (Home Assistant refused the token the read used: it was revoked, or it belongs to a non-administrator while the MCP Server requires an administrator), or `core-certificate-refused` (`core_certificate_check` is `enforce` and Home Assistant's certificate is not one you trusted: nothing was sent; see [Troubleshooting](#troubleshooting)), never prompt text or model output |
 | `last_failure_ts` | when that same failure happened |
 | `window_from_ts` / `window_to_ts` | the span the window actually covers |
 | `window_dated` | how many of `recent` those two bounds were measured from |
@@ -529,11 +530,15 @@ Everything that matters lives in `/data` and survives restarts and updates: logi
   `$HA_URL` always holds the right address — prefer it over a hardcoded one in scripts.
 - **"Home Assistant's certificate could not be verified"** — when Home Assistant serves HTTPS, the
   app's Prompt API checks the certificate it is shown. If it cannot verify it, it logs the
-  certificate's SHA-256 fingerprint and raises this notification; in this version it still connects,
-  a later version may refuse. After checking that the fingerprint is your certificate's
+  certificate's SHA-256 fingerprint and raises this notification, and still connects: with
+  `core_certificate_check` on `warn` (the default) it never refuses. After checking that the fingerprint is your certificate's
   (`openssl x509 -noout -fingerprint -sha256 -in fullchain.pem`), trust it in one of two ways: keep
   the certificate file under `/ssl`, or paste the fingerprint into `core_certificate_sha256` (set it
-  again when the certificate is renewed). Then restart the app. If the fingerprints differ, do not
+  again when the certificate is renewed). Then restart the app. To have the app refuse any certificate you have
+  not trusted this way, set `core_certificate_check` to `enforce`. A refused connection sends nothing to Home
+  Assistant: the log shows an error, a Home Assistant notification says how to trust the certificate, and the
+  read ends degraded with the reason `core-certificate-refused` (in `chat_health.last_reason` and the audit log),
+  without a retry. `warn` is the default and stays so. If the fingerprints differ, do not
   pin it: something else is answering as Home Assistant. From 2026.11, Home Assistant ignores the
   `ssl_*` keys of `http:` in `configuration.yaml`; turn HTTPS on in the Home Assistant UI.
 - **`bypass_permissions` refuses to start** — if a CLI update ever breaks this, run `update-codex <previous-version>` in a shell tab and report an issue.
