@@ -12,6 +12,7 @@
   refuse it; a certificate `enforce` would refuse but `warn` accepts is logged once as information.
 - A certificate file under `/ssl` may hold a single DER certificate as well as PEM certificates.
 - ha-agent-core 0.17.0 ([release notes](https://github.com/LayerTM/ha-agent-core/releases/tag/v0.17.0)).
+- Codex CLI 0.174.0 ([release notes](https://github.com/openai/codex/releases/tag/rust-v0.174.0)).
 
 ## 0.4.5
 
