@@ -531,7 +531,7 @@ Everything that matters lives in `/data` and survives restarts and updates: logi
 - **"Home Assistant's certificate could not be verified"** — when Home Assistant serves HTTPS, the
   app's Prompt API checks the certificate it is shown. If it cannot verify it, it logs the
   certificate's SHA-256 fingerprint and raises this notification, and still connects: with
-  `core_certificate_check` on `warn` (the default) it never refuses. After checking that the fingerprint is your certificate's
+  `core_certificate_check` on `warn` (the default) it does not refuse a certificate it cannot verify. After checking that the fingerprint is your certificate's
   (`openssl x509 -noout -fingerprint -sha256 -in fullchain.pem`), trust it in one of two ways: keep
   the certificate file under `/ssl`, or paste the fingerprint into `core_certificate_sha256` (set it
   again when the certificate is renewed). Then restart the app. To have the app refuse any certificate you have
