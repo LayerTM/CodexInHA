@@ -20,6 +20,16 @@ configuration:
       Optional. Only if Home Assistant serves HTTPS with a certificate the
       add-on cannot verify and that is not in /ssl: its SHA-256 fingerprint.
       Leave empty otherwise.
+  core_certificate_check:
+    name: Home Assistant certificate check
+    description: >-
+      warn (default) connects to Home Assistant over HTTPS even when its
+      certificate cannot be verified, and reports it in the log and a
+      notification. enforce refuses the connection unless the certificate is
+      pinned by the SHA-256 option above or is kept under /ssl, or has a trusted
+      public chain naming the same DNS names and IP addresses as a certificate
+      under /ssl; with a pin set, only the pin counts. warn never changes on its
+      own.
   bypass_permissions:
     name: Skip Approval Prompts
     description: >-

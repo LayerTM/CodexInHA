@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- New option `core_certificate_check`: `warn` (the default, as before) or `enforce`. With `enforce`, the app refuses to
+  connect to Home Assistant over HTTPS unless the certificate is one you trusted: the SHA-256 pin in
+  `core_certificate_sha256` (then only the pin counts), a certificate kept under `/ssl`, or a trusted public chain
+  naming the same DNS names and IP addresses as one under `/ssl`. Nothing is sent on a refused connection; the log
+  shows an error, a Home Assistant notification says how to trust the certificate, and a read ends degraded with the
+  reason `core-certificate-refused` in the chat health and the audit log. The default does not change.
+- With `warn`, the warning and the notification for an unverified certificate no longer say a later version may
+  refuse it; a certificate `enforce` would refuse but `warn` accepts is logged once as information.
+- A certificate file under `/ssl` may hold a single DER certificate as well as PEM certificates.
+- ha-agent-core 0.17.0 ([release notes](https://github.com/LayerTM/ha-agent-core/releases/tag/v0.17.0)).
+- Codex CLI 0.174.0 ([release notes](https://github.com/openai/codex/releases/tag/rust-v0.174.0)).
+
 ## 0.4.5
 
 - ha-agent-core 0.16.2 ([release notes](https://github.com/LayerTM/ha-agent-core/releases/tag/v0.16.2)): the console's terminal socket uses `ws` 8.23.1 and the dashboard screenshot helper `playwright-core` 1.65.2.

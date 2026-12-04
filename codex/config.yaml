@@ -48,6 +48,7 @@ options:
   api_key: ""
   ha_token: ""
   core_certificate_sha256: ""
+  core_certificate_check: warn
   bypass_permissions: false
   protect_secrets: true
   auto_update: true
@@ -100,6 +101,7 @@ schema:
   api_key: "password"
   ha_token: "password"
   core_certificate_sha256: "str?"
+  core_certificate_check: "list(warn|enforce)"
   bypass_permissions: bool
   protect_secrets: bool
   auto_update: bool

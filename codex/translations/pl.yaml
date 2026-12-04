@@ -21,6 +21,16 @@ configuration:
       Opcjonalne. Tylko gdy Home Assistant działa przez HTTPS z certyfikatem,
       którego dodatek nie może zweryfikować i którego nie ma w /ssl: jego
       odcisk SHA-256. W przeciwnym razie zostaw puste.
+  core_certificate_check:
+    name: Weryfikacja certyfikatu Home Assistant
+    description: >-
+      warn (domyślnie) łączy się z Home Assistant przez HTTPS, nawet gdy
+      certyfikatu nie da się zweryfikować, i zgłasza to w logu oraz w
+      powiadomieniu. enforce odrzuca połączenie, chyba że certyfikat jest
+      przypięty opcją SHA-256 powyżej, znajduje się w /ssl albo ma zaufany
+      publiczny łańcuch z tymi samymi nazwami DNS i adresami IP co certyfikat w
+      /ssl; gdy ustawiono przypięcie, liczy się tylko ono. warn nigdy nie zmienia
+      się samo.
   bypass_permissions:
     name: Pomijaj prośby o zatwierdzenie
     description: >-
