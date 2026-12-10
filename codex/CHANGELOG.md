@@ -11,8 +11,11 @@
 - With `warn`, the warning and the notification for an unverified certificate no longer say a later version may
   refuse it; a certificate `enforce` would refuse but `warn` accepts is logged once as information.
 - A certificate file under `/ssl` may hold a single DER certificate as well as PEM certificates.
-- ha-agent-core 0.17.0 ([release notes](https://github.com/LayerTM/ha-agent-core/releases/tag/v0.17.0)).
-- Codex CLI 0.174.0 ([release notes](https://github.com/openai/codex/releases/tag/rust-v0.174.0)).
+- ha-agent-core 0.17.0 → [0.17.1](https://github.com/LayerTM/ha-agent-core/releases/tag/v0.17.1): a confirmed write that acts on the same entity twice (for example "turn the lights on, then off") now waits until Home Assistant shows the effect of the first action before sending the second, so the two commands no longer reach the device out of order.
+- Codex CLI 0.173.0 → [0.175.0](https://github.com/openai/codex/releases/tag/rust-v0.175.0).
+- Node.js 26.14.0 → [26.15.0](https://github.com/nodejs/node/releases/tag/v26.15.0).
+- The image takes its Debian packages from the 2026-12-10 snapshot (was 2026-12-02).
+- `homeassistant-cli` 1.0.0 → 1.0.1 and `hass-mcp` 0.6.2 → 0.6.3 (Python tools).
 
 ## 0.4.5
 
