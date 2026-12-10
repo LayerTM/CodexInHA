@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - New option `core_certificate_check`: `warn` (the default, as before) or `enforce`. With `enforce`, the app refuses to
   connect to Home Assistant over HTTPS unless the certificate is one you trusted: the SHA-256 pin in
