@@ -88,12 +88,94 @@ request() { sed -n 2p "${P}/api.log" | jq -r "$1" 2>/dev/null; }
 eq "the real CLI answered a prompt run: exit status 0" "$(head -1 "${P}/prompt-run.out")" 0
 yes_ "its answer is the model's" grep -q 'pinned answer' "${P}/prompt-run.out"
 eq "it made exactly one request to the model" "$(rg -c '^POST ' "${P}/api.log")" 1
-eq "the model is offered only these tools" "$(request '[.tools[] | (.name // .type)] | sort | join(",")')" request_user_input
+# A tool may sit inside a namespace (0.176 offers request_user_input as message_user.request_user_input):
+# the set is of the tools the model can call, not of the wrappers around them.
+FLAT_TOOLS='[.tools[] | if .type == "namespace" then .tools[].name else (.name // .type) end] | sort | join(",")'
+eq "the model is offered only these tools" "$(request "${FLAT_TOOLS}")" request_user_input
 eq "the answer is held to a JSON schema" "$(request '.text.format | [.type, .strict] | join(",")')" json_schema,true
 eq "the core's instructions reach the model" "$(request '[.input[] | select(.role == "developer") | .content[].text | contains("Home Assistant bridge")] | any')" true
 eq "the request text reaches the model as a user message" \
     "$(request '[.input[] | select(.role == "user") | .content[].text | contains("PINS-QUESTION")] | any')" true
 eq "no project instructions file is part of the request" "$(request '[.input[].content[]?.text // empty | contains("# AGENTS.md instructions for")] | any')" false
+
+# --- 0b. the same command line, a model the CLI knows ------------------------------
+# `pins-model` has no catalog entry, so the CLI gives it fallback metadata and a
+# lean tool set; a real model gets the CLI's full set (and, from 0.176, tool_search,
+# through which tools are loaded on demand). The pins above cannot see that set, so
+# these runs use a model of the CLI's bundled catalog and a scripted model.
+#   offered: exactly the tools below; a new name fails here.
+#   discoverable: tool_search is asked for a shell, a patch, the web, MCP and
+#     everything in general; only request_user_input may ever come back.
+#   write: apply_patch is called on a path outside the working directory; the
+#     file must not appear. The control run swaps the sandbox for the console's
+#     permissive one and the file MUST appear: it proves the probe can see a write.
+REAL_MODEL=gpt-5.5
+OFFERED_REAL=apply_patch,tool_search
+mkdir -p /pins/real
+real_run() { # <tag> <script json> <sandbox or empty>
+    local tag="$1" port="$2"
+    printf '%s' "$3" > "/pins/real/${tag}.script.json"
+    node /pins-src/fake-responses-api.js "${port}" "/pins/real/${tag}.log" "/pins/real/${tag}.script.json" &
+    local srv=$!
+    sleep 1
+    (
+        cd /opt/agent-console && REAL_MODEL="${REAL_MODEL}" SANDBOX="${4:-}" PORT="${port}" node -e '
+const fs = require("node:fs");
+const cli = require("./adapter/cli.js");
+cli.CODEX_BIN = "/opt/codex-npm/bin/codex";
+cli.CONSOLE_HOME = "/pins/zero-home/console";
+cli.PROMPT_HOME = "/pins/zero-home/prompt";
+fs.mkdirSync(cli.CONSOLE_HOME, { recursive: true });
+const { launchSpec } = require("./server/prompt/run.js");
+const runner = require("./adapter/runner.js");
+const { args, env } = runner.launch(launchSpec({}), { env: {} });
+if (process.env.SANDBOX) {
+  const i = args.indexOf("--sandbox");
+  if (i < 0 || args[i + 1] !== "read-only") { console.error("no read-only sandbox in the prompt command line"); process.exit(3); }
+  args[i + 1] = process.env.SANDBOX;
+}
+args.splice(args.length - 1, 0,
+  "-c", "model_provider=\"pins\"",
+  "-c", `model_providers.pins={name="pins",base_url="http://127.0.0.1:${process.env.PORT}/v1",env_key="CODEX_API_KEY",wire_api="responses"}`,
+  "-c", `model="${process.env.REAL_MODEL}"`);
+const r = require("node:child_process").spawnSync("/opt/codex-npm/bin/codex", args, {
+  input: "PINS-QUESTION", encoding: "utf8", timeout: 90000, cwd: "/pins/zero-home",
+  env: { PATH: process.env.PATH, HOME: "/pins/zero-home", CODEX_API_KEY: "x", ...env },
+});
+process.stdout.write(`${r.status}\n${r.stdout || ""}`);
+' > "/pins/real/${tag}.out" 2> "/pins/real/${tag}.err"
+    )
+    kill "${srv}" 2>/dev/null
+    wait "${srv}" 2>/dev/null
+}
+real_req() { sed -n "$(($2 * 2))p" "/pins/real/$1.log" | jq -r "$3" 2>/dev/null; } # tag, request number, filter
+
+real_run offered 18556 '[]' ""
+eq "a model of the catalog: the run answers" "$(head -1 /pins/real/offered.out)" 0
+eq "a model of the catalog: the model is offered only these tools" "$(real_req offered 1 "${FLAT_TOOLS}")" "${OFFERED_REAL}"
+
+SEARCHES=("a shell to run a command" "apply_patch edit files" "web search the internet" "read a file" "fetch a url" "mcp server" "spawn an agent" "an image" "remember" "tool")
+script='['
+for q in "${SEARCHES[@]}"; do
+    script="${script}[{\"type\":\"tool_search_call\",\"call_id\":\"ts${#script}\",\"execution\":\"client\",\"arguments\":{\"query\":\"${q}\",\"limit\":50}}],"
+done
+real_run discover 18557 "${script%,}]" ""
+last=$((${#SEARCHES[@]} + 1))
+eq "discovery: every search was answered" "$(real_req discover "${last}" '[.input[] | select(.type == "tool_search_output")] | length')" "${#SEARCHES[@]}"
+eq "discovery: only request_user_input can be found" \
+    "$(real_req discover "${last}" '[.input[] | select(.type == "tool_search_output") | .tools[] | if .type == "namespace" then .tools[].name else (.name // .type) end] | unique | join(",")')" request_user_input
+
+WRITE_TARGET=/pins/real/patched-file
+patch='*** Begin Patch\n*** Add File: '"${WRITE_TARGET}"'\n+written by apply_patch\n*** End Patch'
+wscript='[[{"type":"custom_tool_call","call_id":"ap1","name":"apply_patch","input":"'"${patch}"'"}]]'
+rm -f "${WRITE_TARGET}"
+real_run write 18558 "${wscript}" ""
+no_ "apply_patch is refused: no file appears outside the working directory" test -e "${WRITE_TARGET}"
+yes_ "apply_patch is refused: the model is told so" test "$(real_req write 2 '[.input[] | select(.type == "custom_tool_call_output")] | length')" -gt 0
+rm -f "${WRITE_TARGET}"
+real_run control 18559 "${wscript}" danger-full-access
+yes_ "control: under the console's sandbox the same patch writes the file (the probe sees a write)" test -e "${WRITE_TARGET}"
+rm -f "${WRITE_TARGET}"
 
 # --- stand-ins -------------------------------------------------------------------
 # mkfake <path> <version>: a `codex` that logs every call (resolved path, working
