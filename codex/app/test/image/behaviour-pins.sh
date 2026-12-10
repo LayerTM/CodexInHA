@@ -47,6 +47,22 @@ done
 eq "nothing in /usr/local shadows a system command" "${shadowed}" ""
 eq "test run by name on PATH is the system's" "$(PATH="${BASE_PATH}" env test 1 -eq 1 2>&1; echo "exit $?")" "exit 0"
 
+# start_fake_api <port> <log> [script]: the stand-in model API, started in the background
+# (its pid in `api_pid`) and waited for until its port accepts a connection, 10 s at most;
+# a server that dies or never listens stops the pins instead of letting them race it.
+start_fake_api() {
+    node /pins-src/fake-responses-api.js "$@" &
+    api_pid=$!
+    local i
+    for i in $(seq 1 100); do
+        if ! kill -0 "${api_pid}" 2>/dev/null; then echo "the fake model API exited at start (port $1)" >&2; exit 1; fi
+        if (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; then return 0; fi
+        sleep 0.1
+    done
+    echo "the fake model API did not listen on port $1 within 10 s" >&2
+    exit 1
+}
+
 # --- 0. the real CLI under a prompt API command line --------------------------
 # The command line is the adapter's own, handed to the image's CLI, which talks to
 # a local stand-in for the model API. What the CLI then SENDS is the boundary of a
@@ -55,9 +71,8 @@ eq "test run by name on PATH is the system's" "$(PATH="${BASE_PATH}" env test 1 
 # shell, a patch tool or the web to this profile fails here, on the pull request
 # that moves it, instead of on a device.
 mkdir -p /pins/zero-home
-node /pins-src/fake-responses-api.js 18555 "${P}/api.log" &
-api=$!
-sleep 1
+start_fake_api 18555 "${P}/api.log"
+api="${api_pid}"
 /opt/codex-npm/bin/codex features list > "${P}/features.txt" 2>/dev/null
 (
     cd /opt/agent-console && node -e '
@@ -112,12 +127,11 @@ eq "no project instructions file is part of the request" "$(request '[.input[].c
 REAL_MODEL=gpt-5.5
 OFFERED_REAL=apply_patch,tool_search
 mkdir -p /pins/real
-real_run() { # <tag> <script json> <sandbox or empty>
+real_run() { # <tag> <port> <script json> <sandbox or empty>
     local tag="$1" port="$2"
     printf '%s' "$3" > "/pins/real/${tag}.script.json"
-    node /pins-src/fake-responses-api.js "${port}" "/pins/real/${tag}.log" "/pins/real/${tag}.script.json" &
-    local srv=$!
-    sleep 1
+    start_fake_api "${port}" "/pins/real/${tag}.log" "/pins/real/${tag}.script.json"
+    local srv="${api_pid}"
     (
         cd /opt/agent-console && REAL_MODEL="${REAL_MODEL}" SANDBOX="${4:-}" PORT="${port}" node -e '
 const fs = require("node:fs");
