@@ -1,8 +1,8 @@
 {
   "lockVersion": 1,
-  "version": "0.17.0",
-  "commit": "bfdc05de50e9e1ba5043cf5d802ec6de5b142fea",
-  "url": "https://github.com/LayerTM/ha-agent-core/releases/download/v0.17.0/ha-agent-core-0.17.0.tar",
-  "sha256": "fbce196b4340581761a75ea390d4f14a447eb51f7bb71cdc1d65b345e1c57369",
+  "version": "0.17.2",
+  "commit": "ad425a4996bf50b633a54788be049bef024d84ae",
+  "url": "https://github.com/LayerTM/ha-agent-core/releases/download/v0.17.2/ha-agent-core-0.17.2.tar",
+  "sha256": "de3b127e978f9a506f7d537ca6b346916b494152618a731d1f5acc17b0755ed6",
   "adapterApi": 5
 }
