@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Codex CLI 0.175.0 → [0.176.0](https://github.com/openai/codex/releases/tag/rust-v0.176.0).
+- Playwright MCP 0.0.86 → [0.0.87](https://github.com/microsoft/playwright-mcp/releases/tag/v0.0.87).
+
 ## 0.5.0
 
 - New option `core_certificate_check`: `warn` (the default, as before) or `enforce`. With `enforce`, the app refuses to
