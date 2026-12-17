@@ -6,6 +6,7 @@
 - Playwright MCP 0.0.86 → [0.0.87](https://github.com/microsoft/playwright-mcp/releases/tag/v0.0.87).
 - yq 4.54.3 → [4.55.1](https://github.com/mikefarah/yq/releases/tag/v4.55.1).
 - The image takes its Debian packages from the 2026-12-17 snapshot (was 2026-12-10).
+- Node.js 26.15.0 → [26.15.1](https://github.com/nodejs/node/releases/tag/v26.15.1).
 - ha-agent-core 0.17.2 → [0.17.3](https://github.com/LayerTM/ha-agent-core/releases/tag/v0.17.3): the console's terminal socket uses `ws` 8.23.3 and the dashboard screenshot helper `playwright-core` 1.66.0.
 
 ## 0.5.0
