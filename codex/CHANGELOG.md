@@ -2,8 +2,10 @@
 
 ## Unreleased
 
-- Codex CLI 0.175.0 → [0.177.4](https://github.com/openai/codex/releases/tag/rust-v0.177.4).
+- Codex CLI 0.175.0 → [0.178.0](https://github.com/openai/codex/releases/tag/rust-v0.178.0).
 - Playwright MCP 0.0.86 → [0.0.87](https://github.com/microsoft/playwright-mcp/releases/tag/v0.0.87).
+- yq 4.54.3 → [4.55.1](https://github.com/mikefarah/yq/releases/tag/v4.55.1).
+- The image takes its Debian packages from the 2026-12-17 snapshot (was 2026-12-10).
 
 ## 0.5.0
 
