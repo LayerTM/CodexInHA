@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.1
 
 - Codex CLI 0.175.0 → [0.178.0](https://github.com/openai/codex/releases/tag/rust-v0.178.0).
 - Playwright MCP 0.0.86 → [0.0.87](https://github.com/microsoft/playwright-mcp/releases/tag/v0.0.87).
