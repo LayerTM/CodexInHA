@@ -1,0 +1,7 @@
+{"type":"thread.started","thread_id":"01a2883b-51be-7c91-abf3-4c569f60eb71"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"tool_call","tool":"tool_search"}}
+{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call","server":"ha","tool":"homeassistant__GetLiveContext","arguments":{},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"ha","tool":"homeassistant__GetLiveContext","arguments":{},"result":{"content":[{"type":"text","text":"lamp is off"}],"structured_content":null},"error":null,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"{\"text\":\"pinned answer\"}"}}
+{"type":"turn.completed","usage":{"input_tokens":3,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":3,"reasoning_output_tokens":0}}
