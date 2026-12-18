@@ -202,6 +202,58 @@ test('the last agent message is the answer', () => {
   assert.deepEqual(outcome.final, { text: 'ok', proposal: null });
 });
 
+for (const version of ['0.177.3', '0.179.0']) {
+  test(`a message sent to the user after the answer does not replace it (recorded run, codex-cli ${version})`, () => {
+    const { outcome } = decode(fixture(`async-message-after-answer-${version}`));
+    assert.equal(outcome.status, 'ok', outcome.message);
+    assert.deepEqual(outcome.final, { text: 'real answer' });
+  });
+}
+
+// A message the way a CLI that reports phases prints it; `phase` null leaves the field out.
+const said = (text, phase = 'final_answer') => ({
+  type: 'item.completed',
+  item: { id: 'm', type: 'agent_message', text, ...(phase === null ? {} : { phase }) },
+});
+const ANSWER = said('{"text":"first"}');
+const NOTE = said('All done.');
+
+test('which message is the answer when the CLI reports phases', () => {
+  const call = [mcp('started', 'c1', 'ha', 'GetLiveContext'), mcp('completed', 'c1', 'ha', 'GetLiveContext')];
+  const first = { text: 'first' };
+  const second = { text: 'second' };
+  for (const [what, messages, final] of [
+    ['a text after the answer', [ANSWER, NOTE], first],
+    ['several texts after the answer', [ANSWER, NOTE, NOTE], first],
+    ['a later answer', [ANSWER, NOTE, said('{"text":"second"}')], second],
+    ['an answer after a text', [NOTE, ANSWER], first],
+    ['JSON that is not an object after the answer', [ANSWER, said('[1,2]'), said('null'), said('"s"')], first],
+    ['commentary after the answer', [ANSWER, said('{"text":"second"}', 'commentary')], first],
+    ['an answer after a call', [ANSWER, ...call, said('{"text":"second"}')], second],
+    ['an answer after a call, then a text', [ANSWER, ...call, said('{"text":"second"}'), NOTE], second],
+    // More work on the home makes the earlier answer stale: it is never reported in place of a missing one.
+    ['a call after the answer, then a text', [ANSWER, ...call, NOTE], null],
+    ['a call that only started after the answer, then a text', [ANSWER, call[0], NOTE], null],
+    ['a call that only ended after the answer, then a text', [call[0], ANSWER, call[1], NOTE], null],
+    // Commentary is not an answer to hold, and without a phase nothing is: the last message counts.
+    ['a text after commentary', [said('{"text":"first"}', 'commentary'), NOTE], null],
+    ['no phase: a text after an object', [said('{"text":"first"}', null), said('All done.', null)], null],
+    ['no phase: a later object', [said('{"text":"first"}', null), said('{"text":"second"}', null)], second],
+  ]) {
+    const { outcome } = decode([...START, ...messages, DONE]);
+    assert.deepEqual([outcome.status, outcome.final], [final ? 'ok' : 'error', final], what);
+    if (!final) assert.equal(outcome.reason, 'no_result', what);
+  }
+});
+
+test('an answer does not hide a failure that follows it', () => {
+  const failed = { type: 'turn.failed', error: { message: 'boom' } };
+  assert.equal(decode([...START, ANSWER, NOTE, failed]).outcome.reason, 'turn_failed');
+  assert.equal(decode([...START, ANSWER, mcp('started', 'c1', 'ha', 'not_allowed'), DONE]).outcome.reason, 'policy');
+  assert.equal(decode([...START, ANSWER, NOTE, DONE], 1).outcome.reason, 'exit');
+  assert.equal(decode([...START, ANSWER, NOTE]).outcome.reason, 'incomplete');
+});
+
 test('only the Home Assistant server counts as ours', () => {
   const decoy = decode([...START, mcp('started', 'i1', 'decoy', 'ha_read'), mcp('completed', 'i1', 'decoy', 'ha_read'), FINAL, DONE]).outcome;
   assert.equal(decoy.status, 'error');
