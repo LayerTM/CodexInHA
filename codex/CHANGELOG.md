@@ -1,13 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.5.1
 
 - With Codex CLI 0.178.0 or later, Assist and the AI Agent integration answered "Sorry — I couldn't finish that
-  response" to every request that reads or changes Home Assistant. Version 0.5.0 is affected too: the app installs the
-  new CLI by itself at its next start. The CLI now also reports tools of its own that reach nothing by themselves (the
-  script runner and the tool lookup it calls Home Assistant through), and the app took each report for a forbidden
-  action. The app now accepts these reports; every Home Assistant call is still checked against the tools the request
-  allows, and any other kind of tool call is still refused.
+  response" to every request that reads or changes Home Assistant. Version 0.5.0 is affected too: it gets the new CLI
+  at its next start with Auto-Update on, from the Update Codex button, or from `update-codex` or `codex update` in a
+  shell tab. The CLI now also reports tools of its own that reach nothing by themselves (the script runner and the
+  tool lookup it calls Home Assistant through), and the app took each report for a forbidden action. The app now
+  accepts these reports; every Home Assistant call is still checked against the tools the request allows, and any
+  other kind of tool call is still refused.
 - Codex CLI 0.175.0 → [0.179.0](https://github.com/openai/codex/releases/tag/rust-v0.179.0).
 - Playwright MCP 0.0.86 → [0.0.88](https://github.com/microsoft/playwright-mcp/releases/tag/v0.0.88).
 - yq 4.54.3 → [4.55.1](https://github.com/mikefarah/yq/releases/tag/v4.55.1).
