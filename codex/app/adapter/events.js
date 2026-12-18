@@ -11,8 +11,9 @@
 // - an `error` item is a failure unless its text is one of the warnings the
 //   CLI is known to emit for switches the launcher sets on purpose;
 // - any item that executes something other than an MCP tool (a command, a web
-//   search, a file change, or a type this decoder does not know) is a policy
-//   violation — the prompt profile must never produce one;
+//   search, a file change, a `tool_call` not listed in INERT_TOOLS, or a type
+//   this decoder does not know) is a policy violation — the prompt profile must
+//   never produce one;
 // - an MCP call counts only when the CLI names the Home Assistant server AND
 //   the tool is one the request allows. Anything else is a violation — that
 //   includes the CLI's own resource tools (list_mcp_resources,
@@ -32,6 +33,27 @@ const HA_SERVER = 'ha';
 
 // Items that carry no action.
 const PASSIVE_ITEMS = new Set(['agent_message', 'reasoning']);
+
+// `tool_call` items (codex-cli 0.178.0 and later) name a tool the CLI has no
+// richer item for. These change nothing by themselves:
+// - exec, wait: Code Mode's script and the call that waits for a slow one. The
+//   script has no shell and no network; what it can do is call the tools of this
+//   run, and a call that reaches an MCP server or changes a file is reported as
+//   that tool's own item, which is checked like any other. One of those tools is
+//   apply_patch: the read-only sandbox refuses its write, after it has read the
+//   file it was asked to patch;
+// - tool_search: looks up the tools of this run, calls none;
+// - send_message_to_user_async, request_user_input_async: text for a user a
+//   prompt run does not have. The CLI also reports that text as an
+//   `agent_message`, which is read here like any other message.
+// Earlier versions ran the same tools without a `tool_call` item, so accepting
+// it gives up no check. What a script can reach is pinned against the real CLI in
+// test/image/behaviour-pins.sh. Any other name stays a violation: the same item
+// type also reports a shell call, an image generation, a refused patch or a
+// tool this decoder has never seen.
+const INERT_TOOLS = new Set([
+  'exec', 'wait', 'tool_search', 'send_message_to_user_async', 'request_user_input_async',
+]);
 
 // `error` items that are warnings about switches the launcher sets on purpose.
 // Exact shapes only: anything else stays an error.
@@ -161,6 +183,9 @@ function createDecoder({ allowedTools, basename, haServer = HA_SERVER }) {
       }
       return fail('cli_error', errorText(it));
     }
+    if (it.type === 'tool_call') {
+      return INERT_TOOLS.has(it.tool) ? null : violate(`tool_call item ${typeof it.tool === 'string' && it.tool !== '' ? it.tool : '?'}`);
+    }
     if (PASSIVE_ITEMS.has(it.type)) {
       if (phase === 'completed' && it.type === 'agent_message' && typeof it.text === 'string') {
         state.finalText = it.text;
@@ -261,4 +286,4 @@ function createDecoder({ allowedTools, basename, haServer = HA_SERVER }) {
   return { line, end };
 }
 
-module.exports = { createDecoder, normalizeUsage, isKnownWarning, isAuthRejected, HA_SERVER, KNOWN_WARNINGS };
+module.exports = { createDecoder, normalizeUsage, isKnownWarning, isAuthRejected, HA_SERVER, KNOWN_WARNINGS, INERT_TOOLS };
