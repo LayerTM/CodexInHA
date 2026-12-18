@@ -8,9 +8,9 @@
 //
 // - success needs a terminal `turn.completed`, no failure, exit status 0 and a
 //   final agent message; an agent message alone proves nothing;
-// - the answer is the last message; but once a `final_answer` meets the run's
-//   contract (a JSON object, which --output-schema demands), only another such
-//   message replaces it, until the next MCP call; see `takeMessage`;
+// - the answer is the last JSON object said outside commentary since the last
+//   MCP call, or else the last message (--output-schema demands a JSON object);
+//   see `takeMessage`;
 // - an `error` item is a failure unless its text is one of the warnings the
 //   CLI is known to emit for switches the launcher sets on purpose;
 // - any item that executes something other than an MCP tool (a command, a web
@@ -140,8 +140,8 @@ function createDecoder({ allowedTools, basename, haServer = HA_SERVER }) {
     threadId: null,
     completed: false,
     failure: null, // { reason, message, authExpired? }
-    finalText: null,
-    answerHeld: false, // finalText is an answer only another answer may replace
+    finalText: null, // the last message
+    answer: null, // the last message that meets the run's contract; see takeMessage
     usage: null,
     warnings: [],
     toolCalls: new Map(), // item id -> { server, published, tool, status, error }
@@ -163,20 +163,19 @@ function createDecoder({ allowedTools, basename, haServer = HA_SERVER }) {
   // Text sent with one of the *_async tools arrives as a message like any other:
   // `final_answer` too, with nothing in the stream that marks it (codex-cli
   // 0.177.3 and 0.179.0). It can follow the answer and be the last message of the
-  // run. So a `final_answer` that is a JSON object is held, and only another one
-  // replaces it. An async text that is itself a JSON object still does: nothing
-  // tells the two apart. Without a phase, the last message counts.
+  // run, so the last message that is a JSON object is remembered beside the last
+  // message. Only commentary is left out: the CLI knows other phases than
+  // `final_answer` and may not send one at all. An async text that is itself a
+  // JSON object still replaces the answer: nothing tells the two apart.
   function takeMessage(it) {
-    const answer = it.phase === 'final_answer' && jsonObject(it.text) !== null;
-    if (state.answerHeld && !answer) return;
     state.finalText = it.text;
-    state.answerHeld = answer;
+    if (it.phase !== 'commentary' && jsonObject(it.text) !== null) state.answer = it.text;
   }
 
   function mcpItem(phase, it) {
-    // More work on the home can make an earlier answer stale, so it is no longer
-    // held: a run that then ends with plain text has no result.
-    state.answerHeld = false;
+    // More work on the home can make an earlier answer stale: from here on it
+    // counts only while it is still the last message.
+    state.answer = null;
     const server = typeof it.server === 'string' ? it.server : '';
     const tool = typeof it.tool === 'string' ? it.tool : '';
     const id = typeof it.id === 'string' ? it.id : '';
@@ -282,9 +281,10 @@ function createDecoder({ allowedTools, basename, haServer = HA_SERVER }) {
    */
   function end(exitCode) {
     const calls = [...state.toolCalls.values()];
+    const text = state.answer ?? state.finalText;
     const base = {
       threadId: state.threadId,
-      text: state.finalText,
+      text,
       final: null,
       // `published` is the wire name the server actually used; `tool` is the
       // basename the add-on speaks. Two HA namespaces share a basename, so a
@@ -301,8 +301,8 @@ function createDecoder({ allowedTools, basename, haServer = HA_SERVER }) {
     if (state.failure) return { ...base, status: 'error', ...state.failure };
     if (exitCode !== 0) return { ...base, status: 'error', reason: 'exit', message: `exit status ${exitCode}` };
     if (!state.completed) return { ...base, status: 'error', reason: 'incomplete', message: 'the turn did not complete' };
-    if (state.finalText === null) return { ...base, status: 'error', reason: 'no_result', message: 'no final message' };
-    const final = jsonObject(state.finalText);
+    if (text === null) return { ...base, status: 'error', reason: 'no_result', message: 'no final message' };
+    const final = jsonObject(text);
     if (final === null) {
       return { ...base, status: 'error', reason: 'no_result', message: 'the final message is not a JSON object' };
     }

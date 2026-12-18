@@ -210,41 +210,51 @@ for (const version of ['0.177.3', '0.179.0']) {
   });
 }
 
-// A message the way a CLI that reports phases prints it; `phase` null leaves the field out.
+// A message as the CLI prints it; `phase` null leaves the field out.
 const said = (text, phase = 'final_answer') => ({
   type: 'item.completed',
   item: { id: 'm', type: 'agent_message', text, ...(phase === null ? {} : { phase }) },
 });
 const ANSWER = said('{"text":"first"}');
 const NOTE = said('All done.');
+const LATER = said('{"text":"second"}');
+const CALL = [mcp('started', 'c1', 'ha', 'GetLiveContext'), mcp('completed', 'c1', 'ha', 'GetLiveContext')];
+const FIRST = { text: 'first' };
+const SECOND = { text: 'second' };
 
-test('which message is the answer when the CLI reports phases', () => {
-  const call = [mcp('started', 'c1', 'ha', 'GetLiveContext'), mcp('completed', 'c1', 'ha', 'GetLiveContext')];
-  const first = { text: 'first' };
-  const second = { text: 'second' };
-  for (const [what, messages, final] of [
-    ['a text after the answer', [ANSWER, NOTE], first],
-    ['several texts after the answer', [ANSWER, NOTE, NOTE], first],
-    ['a later answer', [ANSWER, NOTE, said('{"text":"second"}')], second],
-    ['an answer after a text', [NOTE, ANSWER], first],
-    ['JSON that is not an object after the answer', [ANSWER, said('[1,2]'), said('null'), said('"s"')], first],
-    ['commentary after the answer', [ANSWER, said('{"text":"second"}', 'commentary')], first],
-    ['an answer after a call', [ANSWER, ...call, said('{"text":"second"}')], second],
-    ['an answer after a call, then a text', [ANSWER, ...call, said('{"text":"second"}'), NOTE], second],
-    // More work on the home makes the earlier answer stale: it is never reported in place of a missing one.
-    ['a call after the answer, then a text', [ANSWER, ...call, NOTE], null],
-    ['a call that only started after the answer, then a text', [ANSWER, call[0], NOTE], null],
-    ['a call that only ended after the answer, then a text', [call[0], ANSWER, call[1], NOTE], null],
-    // Commentary is not an answer to hold, and without a phase nothing is: the last message counts.
-    ['a text after commentary', [said('{"text":"first"}', 'commentary'), NOTE], null],
-    ['no phase: a text after an object', [said('{"text":"first"}', null), said('All done.', null)], null],
-    ['no phase: a later object', [said('{"text":"first"}', null), said('{"text":"second"}', null)], second],
-  ]) {
+for (const [what, messages, final] of [
+  ['a text after the answer: the answer', [ANSWER, NOTE], FIRST],
+  ['several texts after the answer: the answer', [ANSWER, NOTE, NOTE], FIRST],
+  ['an answer after a text: the answer', [NOTE, ANSWER], FIRST],
+  ['a later answer: the later one', [ANSWER, NOTE, LATER], SECOND],
+  ['a later answer without a phase: the later one', [ANSWER, NOTE, said('{"text":"second"}', null)], SECOND],
+  ['a later partial answer: the later one', [ANSWER, NOTE, said('{"text":"second"}', 'partial_answer')], SECOND],
+  ['a partial answer, then a text: the answer', [said('{"text":"first"}', 'partial_answer'), NOTE], FIRST],
+  ['an answer without a phase, then a text: the answer', [said('{"text":"first"}', null), NOTE], FIRST],
+  ['no phase at all, a text after the answer: the answer', [said('{"text":"first"}', null), said('All done.', null)], FIRST],
+  ['no phase at all, a later answer: the later one', [said('{"text":"first"}', null), said('{"text":"second"}', null)], SECOND],
+  ['JSON that is not an object after the answer: the answer', [ANSWER, said('[1,2]'), said('null'), said('"s"')], FIRST],
+  ['commentary after the answer: the answer', [ANSWER, said('{"text":"second"}', 'commentary')], FIRST],
+  ['a text after commentary: none', [said('{"text":"first"}', 'commentary'), NOTE], null],
+  // More work on the home can make an earlier answer stale: it never stands in for a missing one.
+  ['a call after the answer, then an answer: the later one', [ANSWER, ...CALL, LATER], SECOND],
+  ['a call after the answer, then an answer and a text: the later one', [ANSWER, ...CALL, LATER, NOTE], SECOND],
+  ['a call after the answer, then a text: none', [ANSWER, ...CALL, NOTE], null],
+  ['a call that only started after the answer, then a text: none', [ANSWER, CALL[0], NOTE], null],
+  ['a call that only ended after the answer, then a text: none', [CALL[0], ANSWER, CALL[1], NOTE], null],
+  ['a text after the answer, then a call: none', [ANSWER, NOTE, ...CALL], null],
+  ['a text after the answer, then a call that only started: none', [ANSWER, NOTE, CALL[0]], null],
+  ['a text after the answer, then the end of an earlier call: none', [CALL[0], ANSWER, NOTE, CALL[1]], null],
+  // Nothing newer was said, so the answer is still the last message.
+  ['a call after the answer and no message after it: the answer', [ANSWER, ...CALL], FIRST],
+]) {
+  test(`which message is the answer: ${what}`, () => {
     const { outcome } = decode([...START, ...messages, DONE]);
-    assert.deepEqual([outcome.status, outcome.final], [final ? 'ok' : 'error', final], what);
-    if (!final) assert.equal(outcome.reason, 'no_result', what);
-  }
-});
+    assert.deepEqual([outcome.status, outcome.final], [final ? 'ok' : 'error', final]);
+    if (final) assert.equal(outcome.text, JSON.stringify(final));
+    else assert.equal(outcome.reason, 'no_result');
+  });
+}
 
 test('an answer does not hide a failure that follows it', () => {
   const failed = { type: 'turn.failed', error: { message: 'boom' } };
