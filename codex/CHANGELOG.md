@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Assist and the AI Agent integration could answer "Sorry — I couldn't finish that response" although Codex had
+  answered: when Codex sent a separate note to the user after its answer, the app took the note for the answer. The
+  app now keeps the answer, unless Codex went on to call Home Assistant after it.
+
 ## 0.5.1
 
 - With Codex CLI 0.178.0 or later, Assist and the AI Agent integration answered "Sorry — I couldn't finish that

@@ -8,6 +8,9 @@
 //
 // - success needs a terminal `turn.completed`, no failure, exit status 0 and a
 //   final agent message; an agent message alone proves nothing;
+// - the answer is the last JSON object said outside commentary since the last
+//   MCP call, or else the last message (--output-schema demands a JSON object);
+//   see `takeMessage`;
 // - an `error` item is a failure unless its text is one of the warnings the
 //   CLI is known to emit for switches the launcher sets on purpose;
 // - any item that executes something other than an MCP tool (a command, a web
@@ -45,7 +48,7 @@ const PASSIVE_ITEMS = new Set(['agent_message', 'reasoning']);
 // - tool_search: looks up the tools of this run, calls none;
 // - send_message_to_user_async, request_user_input_async: text for a user a
 //   prompt run does not have. The CLI also reports that text as an
-//   `agent_message`, which is read here like any other message.
+//   `agent_message`; `takeMessage` keeps it from replacing the answer.
 // Earlier versions ran the same tools without a `tool_call` item, so accepting
 // it gives up no check. What a script can reach is pinned against the real CLI in
 // test/image/behaviour-pins.sh. Any other name stays a violation: the same item
@@ -64,6 +67,17 @@ const KNOWN_WARNINGS = [
 
 function isKnownWarning(message) {
   return typeof message === 'string' && KNOWN_WARNINGS.some((re) => re.test(message));
+}
+
+// The JSON object a message consists of, or null when it is anything else.
+function jsonObject(text) {
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
 }
 
 function count(value) {
@@ -126,7 +140,8 @@ function createDecoder({ allowedTools, basename, haServer = HA_SERVER }) {
     threadId: null,
     completed: false,
     failure: null, // { reason, message, authExpired? }
-    finalText: null,
+    finalText: null, // the last message
+    answer: null, // the last message that meets the run's contract; see takeMessage
     usage: null,
     warnings: [],
     toolCalls: new Map(), // item id -> { server, published, tool, status, error }
@@ -145,7 +160,22 @@ function createDecoder({ allowedTools, basename, haServer = HA_SERVER }) {
     return fail('policy', `unexpected ${what}`);
   }
 
+  // Text sent with one of the *_async tools arrives as a message like any other:
+  // `final_answer` too, with nothing in the stream that marks it (codex-cli
+  // 0.177.3 and 0.179.0). It can follow the answer and be the last message of the
+  // run, so the last message that is a JSON object is remembered beside the last
+  // message. Only commentary is left out: the CLI knows other phases than
+  // `final_answer` and may not send one at all. An async text that is itself a
+  // JSON object still replaces the answer: nothing tells the two apart.
+  function takeMessage(it) {
+    state.finalText = it.text;
+    if (it.phase !== 'commentary' && jsonObject(it.text) !== null) state.answer = it.text;
+  }
+
   function mcpItem(phase, it) {
+    // More work on the home can make an earlier answer stale: from here on it
+    // counts only while it is still the last message.
+    state.answer = null;
     const server = typeof it.server === 'string' ? it.server : '';
     const tool = typeof it.tool === 'string' ? it.tool : '';
     const id = typeof it.id === 'string' ? it.id : '';
@@ -188,7 +218,7 @@ function createDecoder({ allowedTools, basename, haServer = HA_SERVER }) {
     }
     if (PASSIVE_ITEMS.has(it.type)) {
       if (phase === 'completed' && it.type === 'agent_message' && typeof it.text === 'string') {
-        state.finalText = it.text;
+        takeMessage(it);
         return { kind: 'message', id: it.id, text: it.text };
       }
       return null;
@@ -251,9 +281,10 @@ function createDecoder({ allowedTools, basename, haServer = HA_SERVER }) {
    */
   function end(exitCode) {
     const calls = [...state.toolCalls.values()];
+    const text = state.answer ?? state.finalText;
     const base = {
       threadId: state.threadId,
-      text: state.finalText,
+      text,
       final: null,
       // `published` is the wire name the server actually used; `tool` is the
       // basename the add-on speaks. Two HA namespaces share a basename, so a
@@ -270,14 +301,9 @@ function createDecoder({ allowedTools, basename, haServer = HA_SERVER }) {
     if (state.failure) return { ...base, status: 'error', ...state.failure };
     if (exitCode !== 0) return { ...base, status: 'error', reason: 'exit', message: `exit status ${exitCode}` };
     if (!state.completed) return { ...base, status: 'error', reason: 'incomplete', message: 'the turn did not complete' };
-    if (state.finalText === null) return { ...base, status: 'error', reason: 'no_result', message: 'no final message' };
-    let final;
-    try {
-      final = JSON.parse(state.finalText);
-    } catch {
-      final = null;
-    }
-    if (!final || typeof final !== 'object' || Array.isArray(final)) {
+    if (text === null) return { ...base, status: 'error', reason: 'no_result', message: 'no final message' };
+    const final = jsonObject(text);
+    if (final === null) {
       return { ...base, status: 'error', reason: 'no_result', message: 'the final message is not a JSON object' };
     }
     return { ...base, status: 'ok', final };

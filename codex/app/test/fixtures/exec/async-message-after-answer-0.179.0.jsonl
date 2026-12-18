@@ -1,0 +1,6 @@
+{"type":"thread.started","thread_id":"01a288c6-9a57-7492-b1b7-33431587d96f"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"{\"text\":\"real answer\"}","phase":"final_answer"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"All done, the lamp is on.","phase":"final_answer"}}
+{"type":"item.completed","item":{"id":"item_2","type":"tool_call","tool":"send_message_to_user_async"}}
+{"type":"turn.completed","usage":{"input_tokens":2,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":2,"reasoning_output_tokens":0}}
