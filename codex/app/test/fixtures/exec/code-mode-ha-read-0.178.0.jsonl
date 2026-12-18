@@ -1,0 +1,11 @@
+{"type":"thread.started","thread_id":"01a28836-5df5-7af0-8935-8c64e9065929"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"{\"text\":\"I’ll check the lamp’s current state.\",\"proposal\":null,\"automation\":null,\"memory_change\":null}","phase":"commentary"}}
+{"type":"item.started","item":{"id":"item_1","type":"tool_call","tool":"exec"}}
+{"type":"item.completed","item":{"id":"item_1","type":"tool_call","tool":"exec"}}
+{"type":"item.started","item":{"id":"item_2","type":"tool_call","tool":"exec"}}
+{"type":"item.started","item":{"id":"item_3","type":"mcp_tool_call","server":"ha","tool":"homeassistant__GetLiveContext","arguments":{},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_3","type":"mcp_tool_call","server":"ha","tool":"homeassistant__GetLiveContext","arguments":{},"result":{"content":[{"type":"text","text":"{\"result\": \"Live Context: An overview of the areas and the devices in this smart home:\\n- names: Sandbox Test Lamp\\n  domain: input_boolean\\n  state: 'off'\\n\"}"}],"structured_content":null},"error":null,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"tool_call","tool":"exec"}}
+{"type":"item.completed","item":{"id":"item_4","type":"agent_message","text":"{\"text\":\"The Sandbox Test Lamp is off.\",\"proposal\":null,\"automation\":null,\"memory_change\":null}","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":24168,"cached_input_tokens":15867,"cache_write_input_tokens":0,"output_tokens":148,"reasoning_output_tokens":0}}

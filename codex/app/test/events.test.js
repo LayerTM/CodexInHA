@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { createDecoder, normalizeUsage, isKnownWarning, isAuthRejected } = require('../adapter/events.js');
+const { createDecoder, normalizeUsage, isKnownWarning, isAuthRejected, INERT_TOOLS } = require('../adapter/events.js');
 
 function fixture(name) {
   return fs.readFileSync(path.join(__dirname, 'fixtures', 'exec', `${name}.jsonl`), 'utf8').split('\n');
@@ -269,6 +269,75 @@ test('an unknown item type is a violation; an unknown event type proves nothing'
   assert.equal(decode([...START, reasoning, newEvent, FINAL, DONE]).outcome.status, 'ok');
   assert.equal(decode([...START, newEvent, FINAL]).outcome.reason, 'incomplete');
   assert.equal(decode([...START, { type: 'item.completed', item: { id: 'q' } }, FINAL, DONE]).outcome.reason, 'protocol');
+});
+
+// codex-cli 0.178.0 and later report tools that reach nothing by themselves as
+// `tool_call` items; what those tools call keeps its own item.
+const LIVE = 'homeassistant__GetLiveContext';
+const LIVE_ONLY = { allowedTools: [LIVE], basename: NO_NAMESPACE };
+const toolCall = (phase, tool) => ({ type: `item.${phase}`, item: { id: 'x', type: 'tool_call', tool } });
+
+test('a script that calls no tool is not an action (recorded run, codex-cli 0.178.0)', () => {
+  const { events, outcome } = decode(fixture('code-mode-exec-0.178.0'));
+  assert.equal(outcome.status, 'ok');
+  assert.deepEqual(outcome.final, { answer: '2026-12-17 11:08:02 UTC' });
+  assert.deepEqual(outcome.toolsUsed, []);
+  assert.deepEqual(events.map((e) => e.kind), ['message', 'message', 'usage']);
+});
+
+for (const version of ['0.178.0', '0.179.0']) {
+  test(`a Home Assistant read made through exec succeeds and is counted (recorded run, codex-cli ${version})`, () => {
+    const { events, outcome } = decode(fixture(`code-mode-ha-read-${version}`), 0, LIVE_ONLY);
+    assert.equal(outcome.status, 'ok');
+    assert.equal(outcome.final.text, 'The Sandbox Test Lamp is off.');
+    assert.deepEqual(outcome.toolCalls, [{ server: 'ha', published: LIVE, tool: LIVE, status: 'completed', error: null }]);
+    assert.deepEqual(events.map((e) => e.kind), ['message', 'tool-start', 'tool-result', 'message', 'usage']);
+  });
+
+  test(`the same read is refused when the request does not allow its tool (codex-cli ${version})`, () => {
+    const { outcome } = decode(fixture(`code-mode-ha-read-${version}`), 0, { allowedTools: ['HassTurnOn'], basename: NO_NAMESPACE });
+    assert.equal(outcome.reason, 'policy');
+    assert.match(outcome.message, /MCP call ha\/homeassistant__GetLiveContext/);
+  });
+}
+
+// Recorded from the CLI with a scripted model: a script slower than its first
+// wait, and a model that looks its tools up before it calls one.
+for (const name of ['code-mode-wait-0.179.0', 'tool-search-0.179.0']) {
+  test(`the Home Assistant call counts, the tool around it does not (recorded run, ${name})`, () => {
+    const { outcome } = decode(fixture(name), 0, LIVE_ONLY);
+    assert.equal(outcome.status, 'ok');
+    assert.deepEqual(outcome.toolsUsed, [LIVE]);
+    assert.equal(decode(fixture(name), 0, { allowedTools: ['HassTurnOn'], basename: NO_NAMESPACE }).outcome.reason, 'policy');
+  });
+}
+
+// Written out, not read from the decoder: a name is accepted only after its reach
+// was measured on the real CLI, so adding one has to change this list too.
+const MEASURED_INERT = ['exec', 'request_user_input_async', 'send_message_to_user_async', 'tool_search', 'wait'];
+
+test('exactly the measured tool_call names are accepted', () => {
+  assert.deepEqual([...INERT_TOOLS].sort(), MEASURED_INERT);
+});
+
+test('a tool_call that reaches nothing by itself is not an action', () => {
+  for (const tool of MEASURED_INERT) {
+    const { events, outcome } = decode([...START, toolCall('started', tool), toolCall('updated', tool), toolCall('completed', tool), FINAL, DONE]);
+    assert.equal(outcome.status, 'ok', tool);
+    assert.deepEqual(outcome.toolsUsed, [], tool);
+    assert.deepEqual(events.map((e) => e.kind), ['message', 'usage'], tool);
+  }
+});
+
+test('every other tool_call item is a violation, whatever it names', () => {
+  for (const tool of ['local_shell', 'shell', 'exec_command', 'apply_patch', 'image_generation', 'view_image', 'spawn_agent', 'unknown_tool',
+    'functions.exec', 'mcp__ha.exec', 'Exec', 'exec ', '', undefined, null, 7, ['exec']]) {
+    for (const phase of ['started', 'updated', 'completed']) {
+      const { outcome } = decode([...START, toolCall(phase, tool), FINAL, DONE]);
+      assert.equal(outcome.reason, 'policy', `tool_call ${JSON.stringify(tool)} ${phase}`);
+      assert.match(outcome.message, /tool_call/);
+    }
+  }
 });
 
 test('output that is not JSON events fails the run', () => {

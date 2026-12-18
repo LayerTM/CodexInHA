@@ -47,21 +47,24 @@ done
 eq "nothing in /usr/local shadows a system command" "${shadowed}" ""
 eq "test run by name on PATH is the system's" "$(PATH="${BASE_PATH}" env test 1 -eq 1 2>&1; echo "exit $?")" "exit 0"
 
-# start_fake_api <port> <log> [script]: the stand-in model API, started in the background
-# (its pid in `api_pid`) and waited for until its port accepts a connection, 10 s at most;
-# a server that dies or never listens stops the pins instead of letting them race it.
-start_fake_api() {
-    node /pins-src/fake-responses-api.js "$@" &
-    api_pid=$!
-    local i
-    for i in $(seq 1 100); do
-        if ! kill -0 "${api_pid}" 2>/dev/null; then echo "the fake model API exited at start (port $1)" >&2; exit 1; fi
-        if (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; then return 0; fi
+# start_stand_in <port> <script> [arg...]: a stand-in server of this directory, started in the
+# background (its pid in `stand_in_pid`) and waited for until its port accepts a connection, 10 s
+# at most; one that dies or never listens stops the pins instead of letting them race it.
+start_stand_in() {
+    local port="$1" script="$2"
+    shift 2
+    node "/pins-src/${script}" "$@" &
+    stand_in_pid=$!
+    for _ in $(seq 1 100); do
+        if ! kill -0 "${stand_in_pid}" 2>/dev/null; then echo "${script} exited at start (port ${port})" >&2; exit 1; fi
+        if (exec 3<>"/dev/tcp/127.0.0.1/${port}") 2>/dev/null; then return 0; fi
         sleep 0.1
     done
-    echo "the fake model API did not listen on port $1 within 10 s" >&2
+    echo "${script} did not listen on port ${port} within 10 s" >&2
     exit 1
 }
+# start_fake_api <port> <log> [script]: the stand-in model API (its pid in `api_pid`).
+start_fake_api() { start_stand_in "$1" fake-responses-api.js "$@"; api_pid="${stand_in_pid}"; }
 
 # --- 0. the real CLI under a prompt API command line --------------------------
 # The command line is the adapter's own, handed to the image's CLI, which talks to
@@ -117,7 +120,8 @@ eq "no project instructions file is part of the request" "$(request '[.input[].c
 # `pins-model` has no catalog entry, so the CLI gives it fallback metadata and a
 # lean tool set; a real model gets the CLI's full set (and, from 0.176, tool_search,
 # through which tools are loaded on demand). The pins above cannot see that set, so
-# these runs use a model of the CLI's bundled catalog and a scripted model.
+# these runs use a model of the CLI's bundled catalog and a scripted model: the one
+# that is offered its tools directly. The models that reach them through a script are 0c.
 #   offered: exactly the tools below; a new name fails here.
 #   discoverable: tool_search is asked for a shell, a patch, the web, MCP and
 #     everything in general; only request_user_input may ever come back.
@@ -127,13 +131,19 @@ eq "no project instructions file is part of the request" "$(request '[.input[].c
 REAL_MODEL=gpt-5.5
 OFFERED_REAL=apply_patch,tool_search
 mkdir -p /pins/real
-real_run() { # <tag> <port> <script json> <sandbox or empty>
-    local tag="$1" port="$2"
+real_run() { # <tag> <port> <script json> <sandbox or empty> [<port of a stand-in Home Assistant MCP server>]
+    local tag="$1" port="$2" ha_port="${5:-}" ha_srv=""
     printf '%s' "$3" > "/pins/real/${tag}.script.json"
     start_fake_api "${port}" "/pins/real/${tag}.log" "/pins/real/${tag}.script.json"
     local srv="${api_pid}"
+    if [ -n "${ha_port}" ]; then
+        start_stand_in "${ha_port}" fake-mcp-server.js "${ha_port}" "/pins/real/${tag}.mcp"
+        ha_srv="${stand_in_pid}"
+        printf '{"url":"http://127.0.0.1:%s/mcp","token":"x"}' "${ha_port}" > "/pins/real/${tag}.mcp.json"
+    fi
     (
-        cd /opt/agent-console && REAL_MODEL="${REAL_MODEL}" SANDBOX="${4:-}" PORT="${port}" node -e '
+        cd /opt/agent-console && REAL_MODEL="${REAL_MODEL}" SANDBOX="${4:-}" PORT="${port}" \
+            HA="${ha_port:+/pins/real/${tag}.mcp.json}" node -e '
 const fs = require("node:fs");
 const cli = require("./adapter/cli.js");
 cli.CODEX_BIN = "/opt/codex-npm/bin/codex";
@@ -142,7 +152,8 @@ cli.PROMPT_HOME = "/pins/zero-home/prompt";
 fs.mkdirSync(cli.CONSOLE_HOME, { recursive: true });
 const { launchSpec } = require("./server/prompt/run.js");
 const runner = require("./adapter/runner.js");
-const { args, env } = runner.launch(launchSpec({}), { env: {} });
+const { args, env } = runner.launch(launchSpec(process.env.HA
+  ? { mcpConfigPath: process.env.HA, haTools: ["homeassistant__GetLiveContext"] } : {}), { env: {} });
 if (process.env.SANDBOX) {
   const i = args.indexOf("--sandbox");
   if (i < 0 || args[i + 1] !== "read-only") { console.error("no read-only sandbox in the prompt command line"); process.exit(3); }
@@ -161,6 +172,7 @@ process.stdout.write(`${r.status}\n${r.stdout || ""}`);
     )
     kill "${srv}" 2>/dev/null
     wait "${srv}" 2>/dev/null
+    if [ -n "${ha_srv}" ]; then kill "${ha_srv}" 2>/dev/null; wait "${ha_srv}" 2>/dev/null; fi
 }
 real_req() { sed -n "$(($2 * 2))p" "/pins/real/$1.log" | jq -r "$3" 2>/dev/null; } # tag, request number, filter
 
@@ -190,6 +202,84 @@ rm -f "${WRITE_TARGET}"
 real_run control 18559 "${wscript}" danger-full-access
 yes_ "control: under the console's sandbox the same patch writes the file (the probe sees a write)" test -e "${WRITE_TARGET}"
 rm -f "${WRITE_TARGET}"
+
+# --- 0c. what a Code Mode script can reach ------------------------------------------
+# Most models of the catalog get no tool but Code Mode's: `exec` runs a script, `wait`
+# waits for a slow one, and the tools are functions inside the script. The decoder
+# lets those two items pass, so this is where their reach is pinned, with a script that tries:
+#   tools: exactly the ones below, for every such model the CLI lists; a new name fails here;
+#   environment: no module loads and nothing of a shell, a file system or a network is there;
+#   calls: every request that reaches the MCP server is reported as an item of its own, so
+#     the decoder's allow-list judges it; a patch is refused and leaves no file.
+/opt/codex-npm/bin/codex debug models > /pins/real/models.json 2>/dev/null
+mapfile -t CODE_MODELS < <(jq -r '.models[] | select(.tool_mode == "code_mode_only" and .visibility == "list") | .slug' /pins/real/models.json)
+yes_ "the catalog lists models that work through scripts" test "${#CODE_MODELS[@]}" -gt 0
+code_script() { # <javascript>... : a scripted model that runs each one in its own exec
+    jq -nc '[$ARGS.positional | to_entries[] | [{type: "custom_tool_call", call_id: "c\(.key)", name: "exec", input: .value}]]' --args "$@"
+}
+# what the last request says the scripts printed, one line each
+code_out() { tail -n 1 "/pins/real/$1.log" | jq -r '.input[] | select(.type == "custom_tool_call_output") | .output | if type == "string" then . else (.[1:] | map(.text) | join(" ")) end' 2>/dev/null; }
+guarded() { printf 'try { text(JSON.stringify(await (%s))); } catch (e) { text("threw " + String(e)); }' "$1"; }
+# The clock is there only for a model whose catalog entry names it.
+script_tools() { # <model>
+    local clock
+    clock="$(jq -r --arg m "$1" '.models[] | select(.slug == $m) | if (.experimental_supported_tools // []) | index("clock") then "clock__curr_time," else "" end' /pins/real/models.json)"
+    echo "apply_patch,${clock}list_mcp_resource_templates,list_mcp_resources,mcp__ha__homeassistant__GetLiveContext,message_user__request_user_input,read_mcp_resource"
+}
+
+list_tools="$(code_script 'text(ALL_TOOLS.map((t) => t.name).sort().join(","))')"
+for n in "${!CODE_MODELS[@]}"; do
+    REAL_MODEL="${CODE_MODELS[n]}"
+    real_run "tools-${n}" "$((18600 + n))" "${list_tools}" "" "$((18700 + n))"
+    eq "a script can call only these tools (${REAL_MODEL})" "$(code_out "tools-${n}")" "$(script_tools "${REAL_MODEL}")"
+done
+
+REAL_MODEL="${CODE_MODELS[0]:-}"
+real_run reach 18560 "$(code_script \
+    'text(["require","process","fetch","XMLHttpRequest","WebSocket","Deno","Bun","WebAssembly"].filter((n) => typeof globalThis[n] !== "undefined").join(",") || "none")' \
+    'const got = []; for (const m of ["fs","node:fs","node:child_process","node:net","/etc/passwd","file:///etc/passwd","http://127.0.0.1:18560/x.js"]) { try { await import(m); got.push(m); } catch {} } text(got.join(",") || "none")' \
+    "$(guarded 'image("http://127.0.0.1:18560/x.png")')" \
+    "$(guarded "tools.apply_patch(\"${patch}\")")")" "" 18570
+eq "a script: the run answers" "$(head -1 /pins/real/reach.out)" 0
+eq "a script has nothing of a shell, a file system or a network" "$(code_out reach | sed -n 1p)" none
+eq "a script loads no module" "$(code_out reach | sed -n 2p)" none
+yes_ "a script cannot fetch an image" grep -q '^threw .*remote image URLs are not supported' <(code_out reach | sed -n 3p)
+yes_ "a script's patch is refused" grep -q '^threw .*read-only sandbox' <(code_out reach | sed -n 4p)
+no_ "a script's patch leaves no file" test -e "${WRITE_TARGET}"
+# One request per script and one for the answer, each a POST of the CLI; a missing log counts as none.
+eq "a script reached the model API only through the CLI" \
+    "$(rg -o '^(GET|HEAD|POST|PUT|OPTIONS) ' /pins/real/reach.log 2>/dev/null | sort | uniq -c | xargs)" "5 POST"
+
+real_run calls 18561 "$(code_script \
+    "$(guarded 'tools.mcp__ha__homeassistant__GetLiveContext({})')" \
+    "$(guarded 'tools.list_mcp_resources({server: "ha"})')" \
+    "$(guarded 'tools.list_mcp_resource_templates({server: "ha"})')" \
+    "$(guarded 'tools.read_mcp_resource({server: "ha", uri: "pins://secret"})')")" "" 18571
+eq "a script's calls all reached the MCP server" \
+    "$(rg '^(tools/call|resources/)' /pins/real/calls.mcp | paste -sd, -)" \
+    "tools/call homeassistant__GetLiveContext,resources/list,resources/templates/list,resources/read pins://secret"
+eq "each of them is reported as an item of its own" \
+    "$(rg '^\{' /pins/real/calls.out | jq -r 'select(.type == "item.completed" and .item.type == "mcp_tool_call") | .item | "\(.server)/\(.tool)"' | paste -sd, -)" \
+    "ha/homeassistant__GetLiveContext,ha/list_mcp_resources,ha/list_mcp_resource_templates,ha/read_mcp_resource"
+
+# The adapter's own decoder over what the CLI printed: the allowed read counts, a resource
+# read is refused although a script made it, and a script slower than its first wait is no failure.
+verdict() { # <tag>
+    (cd /opt/agent-console && node -e '
+const { createDecoder } = require("./adapter/events.js");
+const d = createDecoder({ allowedTools: ["GetLiveContext"], basename: (n) => n.replace(/^homeassistant__/, "") });
+const [status, ...lines] = require("node:fs").readFileSync(process.argv[1], "utf8").split("\n");
+for (const l of lines) d.line(l);
+const o = d.end(Number(status));
+console.log([o.status, o.reason || "-", o.toolsUsed.join("+") || "-"].join(" "));
+' "/pins/real/$1.out")
+}
+real_run slow 18562 "$(jq -nc '[
+    [{type: "custom_tool_call", call_id: "s1", name: "exec", input: "// @exec: {\"yield_time_ms\": 50}\nawait new Promise((r) => setTimeout(r, 700)); text(JSON.stringify(await tools.mcp__ha__homeassistant__GetLiveContext({})));"}],
+    [{type: "function_call", call_id: "s2", name: "wait", arguments: "{\"cell_id\":\"1\"}"}]]')" "" 18572
+eq "a slow script's call was waited for" "$(rg '^\{' /pins/real/slow.out | jq -r 'select(.item.type == "tool_call" and .type == "item.completed") | .item.tool' | paste -sd, -)" exec,wait
+eq "the decoder accepts a slow script's allowed call" "$(verdict slow)" "ok - GetLiveContext"
+eq "the decoder refuses a script's resource read" "$(verdict calls | cut -d' ' -f1,2)" "error policy"
 
 # --- stand-ins -------------------------------------------------------------------
 # mkfake <path> <version>: a `codex` that logs every call (resolved path, working
