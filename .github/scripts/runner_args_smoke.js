@@ -101,7 +101,6 @@ function shapeProblems(args, want) {
 // Home Assistant MCP server, a model, an image, the web run, and the one-shot
 // question of the health check and the morning briefing with and without a model.
 const RUN = { schema: true, model: false, image: false, mcp: false };
-const ASK = { schema: false, model: false, image: false, mcp: false };
 const cases = {
   'read, no MCP server': [() => buildRunArgs({}), RUN],
   'read, MCP server': [() => buildRunArgs({ mcpConfigPath, haTools: ['homeassistant__GetLiveContext'] }), { ...RUN, mcp: true }],
@@ -116,8 +115,8 @@ const cases = {
     stream: true,
   }), { schema: true, model: true, image: true, mcp: true }],
   'web run': [() => buildRunArgs({ web: { search: true, fetch: false, domains: [] }, model: 'gpt-5' }), { ...RUN, model: true }],
-  'one-shot question': [() => buildAskArgs({}), ASK],
-  'one-shot question with a model': [() => buildAskArgs({ model: 'gpt-5' }), { ...ASK, model: true }],
+  'one-shot question': [() => buildAskArgs({}), RUN],
+  'one-shot question with a model': [() => buildAskArgs({ model: 'gpt-5' }), { ...RUN, model: true }],
 };
 
 let failed = 0;

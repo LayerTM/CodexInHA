@@ -358,17 +358,26 @@ test('the one-shot question denies everything a prompt run denies', () => {
 test('the one-shot question is the prompt profile with nothing added', () => {
   const ask = L.askLaunch({ features: FEATURES, workDir: '/tmp/ask' });
   const prompt = L.promptLaunch({
-    features: FEATURES, workDir: '/tmp/ask', schemaFile: '/tmp/s.json',
+    features: FEATURES, workDir: '/tmp/ask', schemaFile: L.ASK_SCHEMA_FILE,
   });
-  const withoutSchema = [...prompt.argv];
-  const at = withoutSchema.indexOf('--output-schema');
-  withoutSchema.splice(at, 2);
-  assert.deepEqual(ask.argv, withoutSchema);
+  assert.deepEqual(ask.argv, prompt.argv);
 });
 
-test('the one-shot question carries no schema, no image and no Home Assistant server', () => {
+// The schema is what tells the answer from any other message of the run, and
+// the CLI accepts only a closed one: every property required, no others.
+test('the one-shot question is answered as an object with one text', () => {
   const { argv } = L.askLaunch({ features: FEATURES, workDir: '/tmp/ask' });
-  assert.ok(!argv.includes('--output-schema'));
+  const file = argv[argv.indexOf('--output-schema') + 1];
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), {
+    type: 'object',
+    properties: { text: { type: 'string' } },
+    required: ['text'],
+    additionalProperties: false,
+  });
+});
+
+test('the one-shot question carries no image and no Home Assistant server', () => {
+  const { argv } = L.askLaunch({ features: FEATURES, workDir: '/tmp/ask' });
   assert.ok(!argv.includes('--image'));
   assert.ok(!argv.some((a) => a.startsWith('mcp_servers.')));
   // The prompt arrives on stdin, never as an argument.

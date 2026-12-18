@@ -210,15 +210,22 @@ function restrictedArgv(features, workDir) {
   ];
 }
 
+// The form of a one-shot answer: an object with one text. A run can hold other
+// messages than its answer, and the form is what tells the answer from them
+// (see `takeMessage` in events.js).
+const ASK_SCHEMA_FILE = path.join(__dirname, 'ask-schema.json');
+
 /**
- * The argv of the one-shot question: the same restricted profile, with no
- * schema, no image and no Home Assistant server at all. The prompt arrives on
- * stdin; the caller strips the Home Assistant credentials from the environment.
+ * The argv of the one-shot question: the same restricted profile and an answer
+ * schema of its own, with no image and no Home Assistant server at all. The
+ * prompt arrives on stdin; the caller strips the Home Assistant credentials
+ * from the environment.
  *
  * @param {{features: Array<{name: string, stage: string}>, workDir: string, model?: string}} p
  */
 function askLaunch(p) {
   const argv = restrictedArgv(p.features, p.workDir);
+  argv.push('--output-schema', ASK_SCHEMA_FILE);
   const model = checkModel(p.model);
   if (model) argv.push('--model', model);
   argv.push('-');
@@ -391,6 +398,7 @@ module.exports = {
   restrictedArgv,
   CONSOLE_SANDBOX_ARGS,
   PROMPT_SANDBOX_ARGS,
+  ASK_SCHEMA_FILE,
   askLaunch,
   NEVER_KEEP,
   HA_SERVER,
