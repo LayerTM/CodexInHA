@@ -322,7 +322,7 @@ case "\$*" in
                     '{"timestamp":"2026-09-02T10:00:01Z","type":"token_usage_record","payload":{"turn_id":"t","usage":{"input_tokens":5,"output_tokens":6}}}' \\
                     >> "\${dir}/rollout-run.jsonl" ;;
         esac
-        [ -f /pins/codex-silent ] || printf '%s\\n' '{"type":"item.completed","item":{"id":"i","type":"agent_message","text":"Good morning from the pins"}}'
+        [ -f /pins/codex-silent ] || printf '%s\\n' '{"type":"item.completed","item":{"id":"i","type":"agent_message","text":"{\\"text\\":\\"Good morning from the pins\\"}"}}'
         printf '%s\\n' '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}' ;;
     *) ;;
 esac
@@ -767,17 +767,17 @@ run_monitor() {
 # profile (the full list is proven by the argument smoke), with this shape.
 ask_shape() {
     jq -c 'select(.[0] == "exec") | [.[0], (index("--ephemeral") != null), (.[index("--sandbox") + 1]),
-        (index("--output-schema") == null), (map(startswith("mcp_servers.")) | any | not), .[-1]]' \
+        .[index("--output-schema") + 1], (map(startswith("mcp_servers.")) | any | not), .[-1]]' \
         "${P}/codex-args.jsonl" | head -1
 }
-ASK_SHAPE='["exec",true,"read-only",true,true,"-"]'
+ASK_SHAPE='["exec",true,"read-only","/opt/agent-console/adapter/ask-schema.json",true,"-"]'
 
 reset
 ask_fakes
 /opt/codex-npm/bin/codex features list > /dev/null 2>&1 || true
 out="$(printf 'PINS-QUESTION' | env -i PATH="${BASE_PATH}" HOME=/root /usr/local/bin/agent-ask 2>"${P}/ask.err")"
 eq "agent-ask: exit 0 with an answer" "$?" 0
-eq "agent-ask: the answer is the agent's last message" "${out}" "Good morning from the pins"
+eq "agent-ask: the answer is the text of the agent's answer object" "${out}" "Good morning from the pins"
 eq "agent-ask: Codex is called with the restricted one-shot profile" "$(ask_shape)" "${ASK_SHAPE}"
 eq "agent-ask: the question goes in on stdin" "$(cat "${P}/codex-stdin.txt")" PINS-QUESTION
 eq "agent-ask: it runs the persistent CLI" "$(jq -rs 'map(.) | length > 0' "${P}/codex-args.jsonl")" true

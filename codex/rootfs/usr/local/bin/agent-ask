@@ -19,7 +19,11 @@
 // untrusted text with tools in hand. Two lists drift: the profile gains a
 // switch when the CLI gains a feature, and a copy here would not.
 //
-// This run gets no Home Assistant server at all, no schema and no image.
+// What counts as the answer is not written here either: the run is held to the
+// launch profile's answer schema and read by the decoder of prompt runs
+// (events.js), so a message Codex sends beside its answer is not taken for it.
+//
+// This run gets no Home Assistant server at all and no image.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -29,6 +33,8 @@ const ADAPTER = '/opt/agent-console/adapter';
 const cli = require(`${ADAPTER}/cli`);
 const launch = require(`${ADAPTER}/launch`);
 const runner = require(`${ADAPTER}/runner`);
+const { createDecoder } = require(`${ADAPTER}/events`);
+const { haBasename } = require('/opt/agent-console/server/prompt/ha-tool-names');
 const { childEnv } = require('/opt/agent-console/server/prompt/run.js');
 
 function readStdin() {
@@ -42,6 +48,21 @@ function readStdin() {
 function fail(message) {
   process.stderr.write(`agent-ask: ${message}\n`);
   process.exit(1);
+}
+
+// The run's output, read. A line that is not JSON is the CLI's diagnostics and
+// is passed over, as the core does for a prompt run.
+function decode(output) {
+  const decoder = createDecoder({ allowedTools: [], basename: haBasename });
+  for (const line of output.split('\n')) {
+    try {
+      JSON.parse(line);
+    } catch {
+      continue;
+    }
+    decoder.line(line);
+  }
+  return decoder;
 }
 
 function main() {
@@ -75,28 +96,9 @@ function main() {
     stdio: ['pipe', 'pipe', 'inherit'],
   });
 
-  let answer = null;
-  let buffer = '';
+  let output = '';
   child.stdout.setEncoding('utf8');
-  child.stdout.on('data', (chunk) => {
-    buffer += chunk;
-    let nl;
-    // The answer is the last agent message of the run; every other event is
-    // output this caller has no use for.
-    while ((nl = buffer.indexOf('\n')) !== -1) {
-      const line = buffer.slice(0, nl).trim();
-      buffer = buffer.slice(nl + 1);
-      if (line === '') continue;
-      let event;
-      try {
-        event = JSON.parse(line);
-      } catch {
-        continue;
-      }
-      const item = event && event.type === 'item.completed' ? event.item : null;
-      if (item && item.type === 'agent_message' && typeof item.text === 'string') answer = item.text;
-    }
-  });
+  child.stdout.on('data', (chunk) => { output += chunk; });
 
   child.on('error', (err) => {
     runner.removeRunDir(runDir);
@@ -105,8 +107,11 @@ function main() {
   child.on('close', (code) => {
     runner.removeRunDir(runDir);
     if (code !== 0) fail(`the agent exited with status ${code}`);
-    if (answer === null || answer.trim() === '') fail('the agent gave no answer');
-    process.stdout.write(`${answer}\n`);
+    const outcome = decode(output).end(code);
+    if (outcome.status !== 'ok') fail(`the agent gave no answer: ${outcome.message}`);
+    const { text } = outcome.final;
+    if (typeof text !== 'string' || text.trim() === '') fail('the agent gave no answer');
+    process.stdout.write(`${text}\n`);
   });
 
   child.stdin.on('error', () => { /* the child died before reading stdin */ });

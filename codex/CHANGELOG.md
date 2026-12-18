@@ -5,6 +5,9 @@
 - Assist and the AI Agent integration could answer "Sorry — I couldn't finish that response" although Codex had
   answered: when Codex sent a separate note to the user after its answer, the app took the note for the answer. The
   app now keeps the answer, unless Codex went on to call Home Assistant after it.
+- The health check could stay silent about a problem it had found, or report one that was not there, and the morning
+  briefing could arrive without its alerts: there too, a separate note from Codex after its answer replaced the answer.
+  Both now use the answer itself. When Codex gives none, the health check says that it is not producing an answer.
 
 ## 0.5.1
 
