@@ -34,4 +34,4 @@ function spawnFn() {
 }
 
 readAccountLimits({ bin: 'codex', codexHome: '/nonexistent', spawnFn, timeoutMs: 2000 })
-  .then((r) => console.log('result', JSON.stringify(r)));
+  .then((r) => console.log('result', JSON.stringify(r)), (e) => console.log('reason', e.message));

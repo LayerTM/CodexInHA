@@ -61,7 +61,6 @@ module.exports = {
             codexHome: CONSOLE_HOME,
             env: { PATH: process.env.PATH || '', HOME: homeDir || '/data/home' },
           });
-          if (!answer) return null;
           return answer.mode === 'subscription' ? answer.limits : [];
         },
       };

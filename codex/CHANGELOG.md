@@ -10,6 +10,8 @@
 - The health check could stay silent about a problem it had found, or report one that was not there, and the morning
   briefing could arrive without its alerts: there too, a separate note from Codex after its answer replaced the answer.
   Both now use the answer itself. When Codex gives none, the health check says that it is not producing an answer.
+- When the account limits cannot be read, the app now passes on why — for example that it is not signed in, that
+  Codex did not answer in time, or which request it refused — so that the log can name the reason.
 
 ## 0.5.1
 

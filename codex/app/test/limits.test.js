@@ -165,26 +165,84 @@ test('an API-key login has no subscription limits', async () => {
   assert.deepEqual(await readAccountLimits(opts(spawnFn)), { mode: 'api_key', limits: [] });
 });
 
-test('no login, a failed read, a bad payload or silence give null', async () => {
+const SUB = { ...INIT, 'account/read': () => ({ result: { account: { type: 'chatgpt' } } }) };
+const RATE = 'account/rateLimits/read';
+const fails = (message) => ({ name: 'Error', message });
+
+test('every read that gives no limits says why', async () => {
+  const account = (result) => ({ ...INIT, 'account/read': () => ({ result }) });
   const cases = [
-    { ...INIT, 'account/read': () => ({ result: { account: null } }), 'account/rateLimits/read': () => ({ error: { code: -32600, message: 'codex account authentication required to read rate limits' } }) },
-    { ...INIT, 'account/read': () => ({ result: { account: { type: 'chatgpt' } } }), 'account/rateLimits/read': () => ({ error: { code: -1, message: 'x' } }) },
-    { ...INIT, 'account/read': () => ({ result: { account: { type: 'chatgpt' } } }), 'account/rateLimits/read': () => ({ result: { rateLimits: 'x' } }) },
-    { ...INIT, 'account/read': () => ({ error: { code: -1, message: 'x' } }) },
-    { initialize: () => ({ error: { code: -1, message: 'x' } }) },
-    { ...INIT },
-    {},
+    [account({ account: null }), 'not signed in'],
+    [account({ account: { type: 'other' } }), 'unknown account type'],
+    [account({}), 'the account/read answer has an unexpected shape'],
+    [account({ account: 'x' }), 'the account/read answer has an unexpected shape'],
+    [{ ...account({ account: null }), [RATE]: () => ({ error: { code: -32600 } }) }, 'not signed in'],
+    [{ ...SUB, [RATE]: () => ({ error: { code: -32601, message: 'x' } }) }, 'request account/rateLimits/read answered with error -32601'],
+    [{ ...SUB, [RATE]: () => ({ error: { code: 'x' } }) }, 'request account/rateLimits/read answered with an error without a numeric code'],
+    [{ ...SUB, [RATE]: () => ({ result: { rateLimits: 'x' } }) }, 'the rate limits payload has an unexpected shape'],
+    [{ ...INIT, 'account/read': () => ({ error: { code: -1 } }) }, 'request account/read answered with error -1'],
+    [{ initialize: () => ({ error: { code: -2 } }) }, 'request initialize answered with error -2'],
+    [{ ...INIT }, 'no answer from codex app-server in 0.05 s'],
+    [{}, 'no answer from codex app-server in 0.05 s'],
   ];
-  for (const replies of cases) {
+  for (const [replies, message] of cases) {
     const { spawnFn, calls } = fakeServer(replies);
-    assert.equal(await readAccountLimits(opts(spawnFn, { timeoutMs: 50 })), null, Object.keys(replies).join());
+    await assert.rejects(readAccountLimits(opts(spawnFn, { timeoutMs: 50 })), fails(message));
     assert.equal(calls.killed, 1);
   }
 });
 
-test('a missing executable gives null', async () => {
-  assert.equal(await readAccountLimits(opts(fakeServer({}, { failSpawn: true }).spawnFn)), null);
-  assert.equal(await readAccountLimits(opts(fakeServer({}, { emitError: true }).spawnFn, { timeoutMs: 1000 })), null);
+test('an executable that cannot be started is named by its error code', async () => {
+  const missing = path.join(os.tmpdir(), 'no-such-codex');
+  await assert.rejects(readAccountLimits(opts(undefined, { bin: missing })), fails('codex app-server could not be started (ENOENT)'));
+  const thrown = () => { throw Object.assign(new Error('secret text'), { code: 'EACCES' }); };
+  await assert.rejects(readAccountLimits(opts(thrown)), fails('codex app-server could not be started (EACCES)'));
+  await assert.rejects(readAccountLimits(opts(fakeServer({}, { failSpawn: true }).spawnFn)),
+    fails('codex app-server could not be started (no error code)'));
+});
+
+test('an app-server that ends early is named by its exit code or signal', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-exit-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const [body, how] of [['exit 3', 'exit code 3'], ['kill -KILL $$', 'signal SIGKILL']]) {
+    const bin = path.join(dir, how.replace(/ /g, '-'));
+    fs.writeFileSync(bin, `#!/bin/sh\nread line\n${body}\n`, { mode: 0o755 });
+    await assert.rejects(readAccountLimits(opts(undefined, { bin })), fails(`codex app-server ended early (${how})`));
+  }
+});
+
+test('a broken pipe and an oversized line are named', async () => {
+  const broken = fakeServer({}).spawnFn;
+  await assert.rejects(readAccountLimits(opts((...a) => {
+    const child = broken(...a);
+    setImmediate(() => child.stdin.emit('error', Object.assign(new Error('x'), { code: 'EPIPE' })));
+    return child;
+  })), fails('could not write to codex app-server (EPIPE)'));
+  const flood = fakeServer({}).spawnFn;
+  await assert.rejects(readAccountLimits(opts((...a) => {
+    const child = flood(...a);
+    child.stdout.write('x'.repeat(1024 * 1024 + 1));
+    return child;
+  })), fails('codex app-server sent a line over 1 MiB'));
+});
+
+test('nothing the app-server says reaches a reason', async () => {
+  const S = 'sk-secret@example.com';
+  const account = { account: { type: 'chatgpt', email: S } };
+  const error = { code: S, message: S, data: S };
+  const limitsAnswer = { rateLimits: { limitId: S, limitName: S, primary: { usedPercent: S, windowDurationMins: 300 } } };
+  const cases = [
+    { initialize: () => ({ error }) },
+    { ...INIT, 'account/read': () => ({ error }) },
+    { ...INIT, 'account/read': () => ({ result: { account: { type: S, email: S } } }) },
+    { ...INIT, 'account/read': () => ({ result: S }) },
+    { ...INIT, 'account/read': () => ({ result: account }), [RATE]: () => ({ error }) },
+    { ...INIT, 'account/read': () => ({ result: account }), [RATE]: () => ({ result: limitsAnswer }) },
+  ];
+  for (const replies of cases) {
+    await assert.rejects(readAccountLimits(opts(fakeServer(replies).spawnFn, { timeoutMs: 1000 })),
+      (err) => !String(err.stack).includes('secret'));
+  }
 });
 
 test('lines that are not protocol messages are skipped', async () => {
@@ -216,5 +274,5 @@ test('a payload the normalizer cannot handle never takes the process down', () =
   const script = path.join(__dirname, 'fixtures', 'limits-survival.js');
   const r = spawnSync(process.execPath, [script], { encoding: 'utf8', timeout: 20000 });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout.trim(), 'result null');
+  assert.equal(r.stdout.trim(), 'reason the rate limits payload has an unexpected shape');
 });
