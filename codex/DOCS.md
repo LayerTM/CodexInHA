@@ -407,8 +407,10 @@ deliberately much more restricted than the interactive console:
   different model from the interactive console (`chat_model`) — e.g. a quicker,
   cheaper one for snappy Assist replies — and spoken (voice) turns can use an even
   faster model (`chat_model_voice`), since voice answers are short and lower
-  latency matters more there than raw capability. Answering from a camera snapshot
-  (`chat_model_camera`) can have its own model too. `chat_model_write` is no
+  latency matters more there than raw capability. A request that names the
+  camera to answer from can have its own model too (`chat_model_camera`); where
+  Codex decides by itself to look at a camera, the chat (or voice) model
+  answers. `chat_model_write` is no
   longer used: a confirmed action runs without a model. All of these are optional; leave them empty
   to use the console's model. Replies are also written in your Home
   Assistant language, and voice replies are kept to one short, spoken-friendly
