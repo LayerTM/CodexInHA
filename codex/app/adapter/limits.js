@@ -111,10 +111,30 @@ function accountMode(result) {
   return null;
 }
 
+// Why `accountMode` found none: no login, another kind of login, or an answer
+// that is not an account/read result. The account's own type is never quoted.
+function noModeReason(result) {
+  if (result && result.account === null) return 'not signed in';
+  if (typeof result?.account?.type === 'string') return 'unknown account type';
+  return 'the account/read answer has an unexpected shape';
+}
+
+// The reasons below go to the log: only a method name, a status or an error
+// code, never anything else the other side said.
+function requestReason(method, error) {
+  const code = Number.isInteger(error.code) ? `error ${error.code}` : 'an error without a numeric code';
+  return `request ${method} answered with ${code}`;
+}
+
+const errorCode = (err) => (typeof err?.code === 'string' ? err.code : 'no error code');
+const spawnReason = (err) => `codex app-server could not be started (${errorCode(err)})`;
+const writeReason = (err) => `could not write to codex app-server (${errorCode(err)})`;
+
 /**
  * Asks a short-lived app-server for the login type and, for a subscription,
- * the limits. Resolves to { mode, limits } or null; never rejects, never keeps
- * the account's identity (the answer to account/read carries an e-mail).
+ * the limits. Resolves to { mode, limits }, or rejects with an Error whose
+ * message says why there are none. Neither ever carries the account's identity
+ * (the answer to account/read holds an e-mail).
  *
  * @param {object} o
  * @param {string} o.bin         the codex executable
@@ -124,7 +144,7 @@ function accountMode(result) {
  * @param {typeof spawn} [o.spawnFn]  for tests
  */
 function readAccountLimits({ bin, codexHome, env = {}, timeoutMs = DEFAULT_TIMEOUT_MS, spawnFn = spawn }) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     let child;
     try {
       child = spawnFn(bin, ['app-server'], {
@@ -132,15 +152,16 @@ function readAccountLimits({ bin, codexHome, env = {}, timeoutMs = DEFAULT_TIMEO
         stdio: ['pipe', 'pipe', 'ignore'],
         detached: true,
       });
-    } catch {
-      resolve(null);
+    } catch (err) {
+      reject(new Error(spawnReason(err)));
       return;
     }
     let settled = false;
     let mode;
     let limits;
+    let limitsReason;
     let buf = '';
-    const finish = (value) => {
+    const end = (settlePromise) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -149,45 +170,57 @@ function readAccountLimits({ bin, codexHome, env = {}, timeoutMs = DEFAULT_TIMEO
       } catch {
         try { child.kill('SIGTERM'); } catch { /* already gone */ }
       }
-      resolve(value);
+      settlePromise();
     };
-    const timer = setTimeout(() => finish(null), timeoutMs);
+    const finish = (value) => end(() => resolve(value));
+    const fail = (reason) => end(() => reject(new Error(reason)));
+    const timer = setTimeout(() => fail(`no answer from codex app-server in ${timeoutMs / 1000} s`), timeoutMs);
     const send = (msg) => {
       try {
         child.stdin.write(`${JSON.stringify(msg)}\n`);
-      } catch {
-        finish(null);
+      } catch (err) {
+        fail(writeReason(err));
       }
     };
     const settle = () => {
       if (mode === undefined) return;
-      if (mode === null) return finish(null);
       if (mode === 'api_key') return finish({ mode, limits: [] });
       if (limits === undefined) return;
-      finish(limits === null ? null : { mode, limits });
+      if (limits === null) return fail(limitsReason);
+      finish({ mode, limits });
     };
     const onMessage = (msg) => {
       if (!msg || typeof msg !== 'object') return;
       if (msg.id === 1) {
-        if (msg.error) return finish(null);
+        if (msg.error) return fail(requestReason('initialize', msg.error));
         send({ method: 'initialized' });
         send({ id: 2, method: 'account/read', params: {} });
         send({ id: 3, method: 'account/rateLimits/read' });
       } else if (msg.id === 2) {
-        mode = msg.error ? null : accountMode(msg.result);
+        if (msg.error) return fail(requestReason('account/read', msg.error));
+        mode = accountMode(msg.result);
+        if (mode === null) return fail(noModeReason(msg.result));
         settle();
       } else if (msg.id === 3) {
-        limits = msg.error ? null : normalizeRateLimits(msg.result);
+        // Held back until the login type is known: an API-key login has no
+        // limits to read, and without a login that is the reason to give.
+        if (msg.error) {
+          limits = null;
+          limitsReason = requestReason('account/rateLimits/read', msg.error);
+        } else {
+          limits = normalizeRateLimits(msg.result);
+          if (limits === null) limitsReason = 'the rate limits payload has an unexpected shape';
+        }
         settle();
       }
     };
-    child.on('error', () => finish(null));
-    child.on('exit', () => finish(null));
-    child.stdin.on('error', () => finish(null));
+    child.on('error', (err) => fail(spawnReason(err)));
+    child.on('exit', (code, signal) => fail(`codex app-server ended early (${signal ? `signal ${signal}` : `exit code ${code}`})`));
+    child.stdin.on('error', (err) => fail(writeReason(err)));
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk) => {
       buf += chunk;
-      if (buf.length > MAX_LINE_BYTES && !buf.includes('\n')) return finish(null);
+      if (buf.length > MAX_LINE_BYTES && !buf.includes('\n')) return fail('codex app-server sent a line over 1 MiB');
       let i;
       while (!settled && (i = buf.indexOf('\n')) >= 0) {
         const lineText = buf.slice(0, i);
@@ -201,7 +234,7 @@ function readAccountLimits({ bin, codexHome, env = {}, timeoutMs = DEFAULT_TIMEO
         try {
           onMessage(msg);
         } catch {
-          finish(null); // a payload this module cannot handle is no answer, never a crash
+          fail('the answer of codex app-server could not be handled'); // never a crash
         }
       }
     });
