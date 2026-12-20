@@ -323,6 +323,7 @@ configuration:
   chat_model_camera:
     name: Camera Model (AI Agent integration)
     description: >-
-      Optional model for questions answered from a camera snapshot. Leave empty to
-      use the Chat Model above. A voice turn keeps the Voice Chat Model when one is
-      set.
+      Optional model for a question whose request names the camera to answer from.
+      When Codex decides by itself to look at a camera, the chat (or voice) model
+      answers. Leave empty to use the Chat Model above. A voice turn keeps the
+      Voice Chat Model when one is set.

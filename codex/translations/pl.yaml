@@ -330,6 +330,7 @@ configuration:
   chat_model_camera:
     name: Model kamer (integracja AI Agent)
     description: >-
-      Opcjonalny model do pytań, na które odpowiedź pochodzi ze zdjęcia z kamery.
-      Zostaw puste, aby użyć „Modelu czatu” powyżej. Tura głosowa zostaje przy
-      „Modelu głosowym”, jeśli jest ustawiony.
+      Opcjonalny model do pytania, w którego żądaniu wskazano kamerę, z której ma
+      pochodzić odpowiedź. Gdy Codex sam zdecyduje, że spojrzy przez kamerę,
+      odpowiada model czatu (lub głosowy). Zostaw puste, aby użyć „Modelu czatu”
+      powyżej. Tura głosowa zostaje przy „Modelu głosowym”, jeśli jest ustawiony.
