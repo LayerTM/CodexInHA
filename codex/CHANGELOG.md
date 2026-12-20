@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Updated the Home Assistant CLI to 6.2.0 and hass-mcp to 0.6.4. When an entity search that ends in a kind of device
+  ("porch lamp") finds nothing, hass-mcp now searches again without that word, among devices of that kind.
 - Assist and the AI Agent integration could answer "Sorry — I couldn't finish that response" although Codex had
   answered: when Codex sent a separate note to the user after its answer, the app took the note for the answer. The
   app now keeps the answer, unless Codex went on to call Home Assistant after it.
