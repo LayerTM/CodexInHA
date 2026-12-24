@@ -1,0 +1,66 @@
+#!/usr/bin/python3 -I
+"""The console's safety net: a PreToolUse hook in front of a core script.
+
+usage: codex-safety-hook <core script>
+
+The app's CLI configuration runs it twice for every tool call, once in front of
+cc-hook-backup (a Home Assistant backup before a risky change) and once in
+front of cc-hook-audit (the log `ha-audit` shows). Both read Claude Code's
+event shape. The CLI's differs in one place: a file edit arrives as
+`apply_patch` with the patch as its command, so it is handed on as one `Edit`
+per file the patch names.
+
+Both run BEFORE the call, because the CLI sends no event after a tool call that
+failed: a line written afterwards would be missing for exactly those calls.
+
+It never blocks a call and never answers for it: the exit status is 0 and the
+core script's output is dropped, whatever happens.
+
+Prompt API runs start with the CLI's hooks switched off, so this does not run
+there; the prompt server writes their audit lines itself.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+# Longer than cc-hook-backup allows its backup (150 s), shorter than the timeout
+# the CLI gives this hook.
+TIMEOUT_SECONDS = 180
+
+# A header line with its padding already stripped. The CLI ignores padding
+# around most headers, so every line is stripped before the match: at worst a
+# context line that reads like a header adds a log line, never loses one.
+PATCH_PATH = re.compile(r"\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)")
+
+
+def translate(event):
+    """The events the core script is to see for one event of the CLI."""
+    if event.get("tool_name") != "apply_patch":
+        return [event]
+    cwd = event.get("cwd") or "/"
+    paths = []
+    for line in event["tool_input"]["command"].split("\n"):
+        match = PATCH_PATH.fullmatch(line.strip())
+        if match:
+            path = os.path.realpath(os.path.join(cwd, match.group(1)))
+            if path not in paths:
+                paths.append(path)
+    return [{**event, "tool_name": "Edit", "tool_input": {"file_path": path}} for path in paths]
+
+
+def main(core):
+    for event in translate(json.load(sys.stdin)):
+        subprocess.run(
+            [core], input=json.dumps(event).encode(), timeout=TIMEOUT_SECONDS, check=False,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1])
+    except Exception as err:  # a safety net that fails must not stop the work
+        print(f"codex-safety-hook: {type(err).__name__}", file=sys.stderr)
+    sys.exit(0)

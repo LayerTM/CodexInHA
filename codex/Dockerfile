@@ -285,6 +285,7 @@ RUN chmod +x /etc/s6-overlay/s6-rc.d/codex/run \
              /usr/local/bin/start-codex \
              /usr/local/bin/start-remote \
              /usr/local/bin/update-codex \
+             /usr/local/bin/codex-safety-hook \
              /usr/local/bin/provision-extras \
              /usr/local/bin/usage-upkeep \
              /usr/local/bin/cc-monitor \

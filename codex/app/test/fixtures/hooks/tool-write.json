@@ -1,0 +1,1 @@
+{"session_id": "00000000-0000-0000-0000-000000000000", "cwd": "/homeassistant", "permission_mode": "bypassPermissions", "hook_event_name": "PreToolUse", "tool_name": "mcp__hass-mcp__entity_action", "tool_input": {"entity_id": "light.a", "action": "on"}, "tool_use_id": "exec-tool-write"}

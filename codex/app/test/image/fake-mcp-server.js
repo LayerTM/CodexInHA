@@ -4,12 +4,15 @@
 // and one resource, every request's method recorded in a log (one per line, with
 // the tool or resource it names). It listens on loopback only and reaches nothing.
 //
-// Usage: node fake-mcp-server.js <port> <log file>
+// With a third argument `writes` it also offers a read, a write and a write that
+// fails, for the pins of the console's audit log.
+//
+// Usage: node fake-mcp-server.js <port> <log file> [writes]
 
 const http = require('node:http');
 const fs = require('node:fs');
 
-const [port, log] = process.argv.slice(2);
+const [port, log, mode] = process.argv.slice(2);
 if (!port || !log) {
   console.error('usage: fake-mcp-server.js <port> <log file>');
   process.exit(2);
@@ -28,9 +31,12 @@ const ANSWERS = {
       description: 'state of the home',
       inputSchema: { type: 'object', properties: {} },
       annotations: { readOnlyHint: true },
-    }],
+    }, ...(mode === 'writes' ? ['get_thing', 'set_thing', 'break_thing'].map((name) => (
+      { name, description: name, inputSchema: { type: 'object', properties: {} } })) : [])],
   }),
-  'tools/call': () => ({ content: [{ type: 'text', text: 'lamp is off' }] }),
+  'tools/call': (params) => (params.name === 'break_thing'
+    ? { isError: true, content: [{ type: 'text', text: 'it broke' }] }
+    : { content: [{ type: 'text', text: 'lamp is off' }] }),
   'resources/list': () => ({ resources: [{ uri: 'pins://secret', name: 'secret' }] }),
   'resources/templates/list': () => ({ resourceTemplates: [] }),
   'resources/read': (params) => ({ contents: [{ uri: params.uri, text: 'resource text' }] }),
