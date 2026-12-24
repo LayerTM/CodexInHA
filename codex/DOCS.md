@@ -160,7 +160,7 @@ per-session setup:
 | `ha-state [entity\|domain.]` | Query entity states, e.g. `ha-state light.kitchen`, `ha-state light.` |
 | `ha-shot <path> [out.png] [WxH]` | Screenshot a Lovelace dashboard to PNG, e.g. `ha-shot /lovelace/0 /tmp/d.png 1280x800` (needs **HA Token**) |
 | `ha-usage [days]` | Summarize Codex token usage (today / N days / all-time, per model) from the console's session history. This app reports no cost, so the figures are token counts, never a dollar amount |
-| `ha-audit [N]` | Show what Codex has changed: service calls, edits under your config, Core restarts, safety backups, and every change made through a connected tool server (dashboard edits included). Reads are not recorded; a preview is marked `(dry-run)` and a call that failed is marked `(failed)` |
+| `ha-audit [N]` | Show the log of changes Codex made: service calls, edits under your config, Core restarts, safety backups, and changes made through a connected tool server (dashboard edits included). See [The console's safety net](#the-consoles-safety-net) for what a line means |
 | `yq` | Edit YAML config files |
 | `hass-cli` | Entity/service queries (needs **HA Token**) |
 | Playwright MCP | Browser automation tools; Chromium is preinstalled |
@@ -173,6 +173,25 @@ app updates**.
 
 Add your own with the `plugins`, `marketplaces`, and `skills_git` options —
 reconciled on every start.
+
+### The console's safety net
+
+In the console, two hooks run before each tool call. They never block it.
+
+- **Audit log.** A line is written for a shell command that calls a Home Assistant service, controls Core or works
+  with backups, for each file under your config that Codex's file editing tool (`apply_patch`) changes, and for each
+  call to a connected tool server that is not named as a read. The line is written before the call, so it says the
+  call was made, not that it succeeded. (Lines for chat requests are different: they are written after Home Assistant
+  answers and mark a failure `(failed)`.) A line holds the start of the command or of the arguments as Codex wrote them, so a
+  secret typed into one is in the log.
+- **Backup.** Before a Core restart, stop, update or rebuild, before `rm`, `rmdir`, `truncate` or `shred` on a full path
+  under `/homeassistant` or `/config`, and before an `apply_patch` edit of a file there, a backup of Home Assistant
+  Core is made, at most one in ten minutes. The newest three automatic backups are kept. A backup that fails is logged
+  as `backup FAILED` and the call goes ahead.
+
+The hooks see the calls Codex makes, not what happens inside them: a file changed by a shell command (`sed`, `>`) or
+through a tool server gets no backup, a shell edit gets no audit line, and nothing typed into a shell that is already
+open is seen. Make your own backup before large changes.
 
 ## Configuration options
 

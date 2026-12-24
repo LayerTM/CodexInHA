@@ -1,0 +1,1 @@
+{"session_id": "00000000-0000-0000-0000-000000000000", "cwd": "/homeassistant", "permission_mode": "bypassPermissions", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "ha core restart"}, "tool_use_id": "exec-shell"}

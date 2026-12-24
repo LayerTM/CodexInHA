@@ -228,7 +228,7 @@ env = { API_KEY = "your-api-key" }
 | Playwright MCP | Browser automation tools (`browser_navigate`, `browser_take_screenshot`, `browser_snapshot`); Chromium is preinstalled |
 | `magick` (ImageMagick) + Python `PIL` (Pillow) | Crop/resize/convert images — no setup needed. CLI crop: `magick in.png -crop WxH+X+Y +repage out.png`. Handy for trimming dashboard screenshots before reading them |
 | `ha-notify "msg" ["title"]` | Notify the user in HA (bell by default; a phone if `HA_NOTIFY_SERVICE` is set). **Use it to ping the user when a long autonomous task finishes.** |
-| `ha-backup ["name"]` | Make a focused HA-Core backup (a restore point). Runs automatically before risky changes (see below), but call it yourself before anything you're unsure about. |
+| `ha-backup ["name"]` | Make a focused HA-Core backup (a restore point). Runs automatically before some risky changes (see below), but call it yourself before anything you're unsure about. |
 | `ha-audit [N]` | Show the log of HA-affecting actions taken (service calls, config edits, restarts, backups) |
 
 **Visually verifying dashboards/UI:** use `ha-shot` (fast, static) or the Playwright MCP `browser_navigate` → `$HA_URL<path>` (echo it first; it is not always `http://homeassistant:8123`) + `browser_take_screenshot` (interactive). Always **read the resulting PNG** — a screenshot you don't look at proves nothing.
@@ -239,11 +239,15 @@ env = { API_KEY = "your-api-key" }
 
 ## Safety net (automatic — you don't have to trigger it)
 
-- **Backup before risky changes.** Before a Core restart/stop/update or an edit
-  to a config file, a focused HA-Core backup is made automatically (debounced;
-  old auto-backups are pruned). You can still run `ha-backup` yourself anytime.
-- **Audit log.** Every service call, config edit, restart and backup you make is
-  recorded — the user can review it with `ha-audit`.
+- **Backup before some risky changes.** A focused HA-Core backup is made before a Core
+  restart/stop/update/rebuild, before `rm`/`rmdir`/`truncate`/`shred` on a full path under
+  `/homeassistant` or `/config`, and before an `apply_patch` edit of a file there (at most one in
+  ten minutes; the newest three are kept). Nothing else triggers it: before changing files with a
+  shell command or through a tool server, run `ha-backup` yourself.
+- **Audit log.** Service calls, Core control and backup commands, `apply_patch` edits under the
+  config and tool-server changes are recorded before they run — the user can review them with
+  `ha-audit`. A line means the call was made, not that it succeeded. Shell edits of files and input
+  typed into an already open shell are not recorded.
 - **Notify on finish.** When you complete a long or unattended task, run
   `ha-notify "…"` so the user knows. Set `HA_NOTIFY_SERVICE=notify.mobile_app_<device>`
   (via the add-on's Environment Variables) to push to a phone; otherwise it shows

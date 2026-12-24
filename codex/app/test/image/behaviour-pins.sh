@@ -281,6 +281,91 @@ eq "a slow script's call was waited for" "$(rg '^\{' /pins/real/slow.out | jq -r
 eq "the decoder accepts a slow script's allowed call" "$(verdict slow)" "ok - GetLiveContext"
 eq "the decoder refuses a script's resource read" "$(verdict calls | cut -d' ' -f1,2)" "error policy"
 
+# --- 0d. the console's safety net -------------------------------------------------
+# A console run (the CLI's own command line, nothing of the prompt server's) goes
+# past the hooks of /etc/codex/requirements.toml: a change is written to the audit
+# log `ha-audit` shows and a risky one is backed up first. The backup command is a
+# stand-in that records its name. A prompt run must write nothing there: the
+# prompt server records its own calls.
+AUDIT=/data/claude-audit.log
+SAFE=/pins/safety
+mkdir -p "${SAFE}/bin" "${SAFE}/home" /homeassistant /data
+printf '#!/bin/sh\necho "$1" >> %s/backups\necho stand-in-backup\n' "${SAFE}" > "${SAFE}/bin/ha-backup"
+chmod +x "${SAFE}/bin/ha-backup"
+printf 'before\n' > /homeassistant/pins_edit.yaml
+# No line, no recorded backup and no debounce mark left from what ran before.
+safety_reset() { : > "${AUDIT}"; : > "${SAFE}/backups"; echo 0 > /data/.claude-last-backup; }
+safety_reset
+console_run() { # <tag> <port> <mcp port> <script json>
+    printf '%s' "$4" > "${SAFE}/$1.script.json"
+    start_fake_api "$2" "${SAFE}/$1.log" "${SAFE}/$1.script.json"
+    local srv="${api_pid}"
+    start_stand_in "$3" fake-mcp-server.js "$3" "${SAFE}/$1.mcp" writes
+    local ha_srv="${stand_in_pid}"
+    (cd /homeassistant && env -i PATH="${SAFE}/bin:${BASE_PATH}" HOME="${SAFE}/home" CODEX_HOME="${SAFE}/home" \
+        CODEX_API_KEY=x TOK=x timeout 90 /opt/codex-npm/bin/codex exec --json --skip-git-repo-check \
+        --dangerously-bypass-approvals-and-sandbox \
+        -c 'model_provider="pins"' \
+        -c "model_providers.pins={name=\"pins\",base_url=\"http://127.0.0.1:$2/v1\",env_key=\"CODEX_API_KEY\",wire_api=\"responses\"}" \
+        -c "model=\"${REAL_MODEL}\"" \
+        -c "mcp_servers.ha={url=\"http://127.0.0.1:$3/mcp\",bearer_token_env_var=\"TOK\"}" \
+        pins < /dev/null > "${SAFE}/$1.out" 2> "${SAFE}/$1.err")
+    kill "${srv}" "${ha_srv}" 2>/dev/null
+    wait "${srv}" "${ha_srv}" 2>/dev/null
+}
+audit_has() { grep -qF -- "$1" "${AUDIT}" 2>/dev/null; }
+backups() { grep -c '^claude-auto-' "${SAFE}/backups"; }
+patch_of() { printf '*** Begin Patch\\n*** Update File: %s\\n@@\\n-%s\\n+%s\\n*** End Patch' "$@"; }
+console_run console 18580 18680 "$(code_script \
+    "$(guarded "tools.apply_patch(\"$(patch_of pins_edit.yaml before after)\")")" \
+    "$(guarded 'tools.exec_command({cmd: "echo ha core restart; exit 3"})')" \
+    "$(guarded "tools.apply_patch(\"$(patch_of pins_missing.yaml a b)\")")" \
+    "$(guarded 'tools.mcp__ha__get_thing({})')" \
+    "$(guarded 'tools.mcp__ha__set_thing({})')" \
+    "$(guarded 'tools.mcp__ha__break_thing({})')")"
+eq "a console run's patch was applied" "$(cat /homeassistant/pins_edit.yaml)" after
+yes_ "the console's edit is in the audit log" audit_has "Edit: /homeassistant/pins_edit.yaml"
+yes_ "a restart command is in the audit log, although it failed" audit_has "cmd: echo ha core restart"
+yes_ "a patch that failed is in the audit log" audit_has "Edit: /homeassistant/pins_missing.yaml"
+yes_ "a tool server's write is in the audit log" audit_has "mcp__ha__set_thing:"
+yes_ "a tool server's failed write is in the audit log" audit_has "mcp__ha__break_thing:"
+no_ "a tool server's read is not in the audit log" audit_has "mcp__ha__get_thing"
+eq "several risky calls in a row make one backup" "$(backups)" 1
+yes_ "the backup is in the audit log" audit_has "stand-in-backup"
+
+# A model that is offered its tools directly, and a patch of several files.
+CODE_REAL_MODEL="${REAL_MODEL}"
+REAL_MODEL=gpt-5.5
+safety_reset
+multi='*** Begin Patch\n*** Add File: pins_a.yaml\n+x\n*** Add File: pins_b.yaml\n+x\n*** Add File: /tmp/pins_c.yaml\n+x\n*** End Patch'
+console_run direct 18581 18681 "$(jq -nc --arg p "$(printf '%b' "${multi}")" \
+    '[[{type: "custom_tool_call", call_id: "d1", name: "apply_patch", input: $p}]]')"
+eq "a patch of several files: one line for each file in the configuration" \
+    "$(grep -o 'Edit: /.*' "${AUDIT}" | sort | paste -sd, -)" \
+    "Edit: /homeassistant/pins_a.yaml,Edit: /homeassistant/pins_b.yaml"
+eq "and one backup" "$(backups)" 1
+# Headers the CLI reads although they are padded, and a patch sent through the shell.
+safety_reset
+padded=$'*** Begin Patch\n  *** Add File: pins_padded.yaml\n+x\n*** End Patch'
+console_run padded 18583 18683 "$(jq -nc --arg p "${padded}" \
+    '[[{type: "custom_tool_call", call_id: "p1", name: "apply_patch", input: $p}]]')"
+yes_ "a padded header is applied" test -f /homeassistant/pins_padded.yaml
+yes_ "and is in the audit log" audit_has "Edit: /homeassistant/pins_padded.yaml"
+safety_reset
+heredoc=$'apply_patch <<\'EOF\'\n*** Begin Patch\n*** Add File: pins_shell.yaml\n+x\n*** End Patch\nEOF'
+console_run heredoc 18584 18684 "$(jq -nc --arg a "$(jq -nc --arg c "${heredoc}" '{cmd: $c}')" \
+    '[[{type: "function_call", call_id: "h1", name: "exec_command", arguments: $a}]]')"
+yes_ "a patch sent through the shell is applied" test -f /homeassistant/pins_shell.yaml
+yes_ "and is in the audit log" audit_has "Edit: /homeassistant/pins_shell.yaml"
+eq "and is backed up" "$(backups)" 1
+REAL_MODEL="${CODE_REAL_MODEL}"
+
+safety_reset
+real_run audit-prompt 18582 "$(code_script "$(guarded 'tools.mcp__ha__homeassistant__GetLiveContext({})')")" "" 18682
+yes_ "a prompt run made its tool call" grep -q '^tools/call homeassistant__GetLiveContext' /pins/real/audit-prompt.mcp
+eq "a prompt run writes nothing through the console's hooks" "$(wc -c < "${AUDIT}" | tr -d ' ')" 0
+safety_reset
+
 # --- stand-ins -------------------------------------------------------------------
 # mkfake <path> <version>: a `codex` that logs every call (resolved path, working
 # directory, HOME, arguments quoted) and carries its version inside itself, so a
