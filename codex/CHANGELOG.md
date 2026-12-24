@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Security: `ws` 8.23.4 (was 8.23.3; [release notes](https://github.com/websockets/ws/releases/tag/8.23.4)) fixes two
+  denial-of-service flaws a connected peer could trigger:
+  [GHSA-8862-65x6-997w](https://github.com/websockets/ws/security/advisories/GHSA-8862-65x6-997w), which applies to the
+  app's connection to Home Assistant, and
+  [GHSA-25qv-j4h4-x525](https://github.com/websockets/ws/security/advisories/GHSA-25qv-j4h4-x525), which applies to
+  that connection and to the console's terminal socket.
+- A request from the AI Agent integration can now list cameras, and the model looks at one of them when the question
+  needs it, at most three pictures per request. Only the listed cameras can be looked at. This needs a version of the
+  integration that sends the list.
+- ha-agent-core 0.17.3 → [0.18.0](https://github.com/LayerTM/ha-agent-core/releases/tag/v0.18.0): the two changes
+  above, `playwright-core` 1.66.1 in the dashboard screenshot helper, and a camera that answers with an animated picture
+  no longer leaves its frames in the prompt server's work folder.
 - Codex CLI 0.179.0 → [0.180.0](https://github.com/openai/codex/releases/tag/rust-v0.180.0).
 - hass-mcp 0.6.3 → [0.8.1](https://github.com/voska/hass-mcp/releases/tag/v0.8.1). The console's Home Assistant tools
   can now read the configuration of an automation or a script and the traces of an automation's runs, with sensitive
