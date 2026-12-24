@@ -2,8 +2,14 @@
 
 ## Unreleased
 
-- Updated the Home Assistant CLI to 6.2.0 and hass-mcp to 0.6.4. When an entity search that ends in a kind of device
-  ("porch lamp") finds nothing, hass-mcp now searches again without that word, among devices of that kind.
+- Codex CLI 0.179.0 → [0.180.0](https://github.com/openai/codex/releases/tag/rust-v0.180.0).
+- hass-mcp 0.6.3 → [0.8.1](https://github.com/voska/hass-mcp/releases/tag/v0.8.1). The console's Home Assistant tools
+  can now read the configuration of an automation or a script and the traces of an automation's runs, with sensitive
+  values redacted by default, and render a template. An entity search that ends in a kind of device ("porch lamp") and
+  finds nothing is tried again without that word, among devices of that kind. hass-mcp now refuses to start when the
+  Home Assistant token contains a space or is too short to be one.
+- Home Assistant CLI 6.1.1 → [6.2.0](https://github.com/home-assistant/cli/releases/tag/6.2.0).
+- The image takes its Debian packages from the 2026-12-24 snapshot (was 2026-12-17).
 - Assist and the AI Agent integration could answer "Sorry — I couldn't finish that response" although Codex had
   answered: when Codex sent a separate note to the user after its answer, the app took the note for the answer. The
   app now keeps the answer, unless Codex went on to call Home Assistant after it.
