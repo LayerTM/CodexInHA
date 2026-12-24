@@ -244,10 +244,13 @@ env = { API_KEY = "your-api-key" }
   `/homeassistant` or `/config`, and before an `apply_patch` edit of a file there (at most one in
   ten minutes; the newest three are kept). Nothing else triggers it: before changing files with a
   shell command or through a tool server, run `ha-backup` yourself.
-- **Audit log.** Service calls, Core control and backup commands, `apply_patch` edits under the
-  config and tool-server changes are recorded before they run — the user can review them with
-  `ha-audit`. A line means the call was made, not that it succeeded. Shell edits of files and input
-  typed into an already open shell are not recorded.
+- **Audit log.** Service calls made through `http://supervisor/core/api/services/…`, `ha core` and
+  backup commands, `apply_patch` edits under the config and tool-server changes are recorded before they
+  run — the user can review them with `ha-audit`. A line means the call was made, not that it succeeded
+  (a refused call has one too). **Call services through `http://supervisor/core/api` with
+  `$SUPERVISOR_TOKEN` so that they are recorded:** `$HA_URL/api/…`, `http://homeassistant:8123/api/…`
+  and `hass-cli service call` leave no line. Shell edits of files and input typed into an already open
+  shell are not recorded either.
 - **Notify on finish.** When you complete a long or unattended task, run
   `ha-notify "…"` so the user knows. Set `HA_NOTIFY_SERVICE=notify.mobile_app_<device>`
   (via the add-on's Environment Variables) to push to a phone; otherwise it shows

@@ -358,6 +358,17 @@ console_run heredoc 18584 18684 "$(jq -nc --arg a "$(jq -nc --arg c "${heredoc}"
 yes_ "a patch sent through the shell is applied" test -f /homeassistant/pins_shell.yaml
 yes_ "and is in the audit log" audit_has "Edit: /homeassistant/pins_shell.yaml"
 eq "and is backed up" "$(backups)" 1
+# A call the secrets guard refuses: the CLI starts the hooks of one event side by
+# side, so the line and the backup are made all the same.
+safety_reset
+echo cli-only > /run/secrets-guard-level
+refused='touch /homeassistant/pins_refused_ran; cat /homeassistant/secrets.yaml; echo ha core restart'
+console_run refused 18585 18685 "$(jq -nc --arg a "$(jq -nc --arg c "${refused}" '{cmd: $c}')" \
+    '[[{type: "function_call", call_id: "r1", name: "exec_command", arguments: $a}]]')"
+rm -f /run/secrets-guard-level
+no_ "the guard refuses the call" test -e /homeassistant/pins_refused_ran
+yes_ "the refused call is in the audit log" audit_has "cmd: touch /homeassistant/pins_refused_ran"
+eq "and was backed up for" "$(backups)" 1
 REAL_MODEL="${CODE_REAL_MODEL}"
 
 safety_reset

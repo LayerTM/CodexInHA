@@ -5,7 +5,8 @@
 - Fixed: changes made in the console were not written to the audit log (`ha-audit`) and no automatic backup was made
   before a risky change, although the documentation and Codex's own instructions said both happen. Both now do: a
   backup before a Core restart, stop or update, before removing files in your configuration and before Codex edits
-  them with its file editing tool, and a line in the log for each change. The documentation says what is not covered.
+  them with its file editing tool, and a line in the log for those edits, for service calls made through the
+  Supervisor's address, Core and backup commands and tool server changes. The documentation says what is not covered.
 - Security: `ws` 8.23.4 (was 8.23.3; [release notes](https://github.com/websockets/ws/releases/tag/8.23.4)) fixes two
   denial-of-service flaws a connected peer could trigger:
   [GHSA-8862-65x6-997w](https://github.com/websockets/ws/security/advisories/GHSA-8862-65x6-997w), which applies to the

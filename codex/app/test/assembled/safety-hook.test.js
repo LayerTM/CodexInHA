@@ -85,7 +85,7 @@ test('an event that cannot be read never blocks the call', () => {
   }
 });
 
-test('every run gets the guard first, then the backup and the audit before a tool call', () => {
+test('every run gets the guard, the backup and the audit before a tool call', () => {
   const req = fs.readFileSync(REQUIREMENTS, 'utf8');
   const commands = [...req.matchAll(/^command = "(.*)"$/gm)].map((m) => m[1]);
   assert.deepStrictEqual(commands, [

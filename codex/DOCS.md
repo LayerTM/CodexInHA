@@ -178,20 +178,24 @@ reconciled on every start.
 
 In the console, two hooks run before each tool call. They never block it.
 
-- **Audit log.** A line is written for a shell command that calls a Home Assistant service, controls Core or works
-  with backups, for each file under your config that Codex's file editing tool (`apply_patch`) changes, and for each
-  call to a connected tool server that is not named as a read. The line is written before the call, so it says the
-  call was made, not that it succeeded. (Lines for chat requests are different: they are written after Home Assistant
-  answers and mark a failure `(failed)`.) A line holds the start of the command or of the arguments as Codex wrote them, so a
-  secret typed into one is in the log.
-- **Backup.** Before a Core restart, stop, update or rebuild, before `rm`, `rmdir`, `truncate` or `shred` on a full path
-  under `/homeassistant` or `/config`, and before an `apply_patch` edit of a file there, a backup of Home Assistant
-  Core is made, at most one in ten minutes. The newest three automatic backups are kept. A backup that fails is logged
-  as `backup FAILED` and the call goes ahead.
+- **Audit log.** A line is written for a shell command that calls a Home Assistant service through the
+  `…/core/api/services/<domain>/<service>` address (`http://supervisor/core/api`), controls Core with `ha core …` or
+  works with backups; for each file under your config that Codex's file editing tool (`apply_patch`) changes; and for
+  each call to a connected tool server that is not named as a read. The line is written before the call, so it says the
+  call was made, not that it succeeded — a call that `protect_secrets` refuses gets its line, and its backup, too.
+  (Lines for chat requests are different: they are written after Home Assistant answers and mark a failure
+  `(failed)`.) A line holds the start of the command or of the arguments as Codex wrote them, so a secret typed into
+  one is in the log.
+- **Backup.** Before a Core restart, stop, update or rebuild (`ha core …`, or a call to the `homeassistant/restart` or
+  `homeassistant/stop` service address), before `rm`, `rmdir`, `truncate` or `shred` on a full path under
+  `/homeassistant` or `/config`, and before an `apply_patch` edit of a file there, a backup of Home Assistant Core is
+  made, at most one in ten minutes. The newest three automatic backups are kept. A backup that fails is logged as
+  `backup FAILED` and the call goes ahead.
 
 The hooks see the calls Codex makes, not what happens inside them: a file changed by a shell command (`sed`, `>`) or
-through a tool server gets no backup, a shell edit gets no audit line, and nothing typed into a shell that is already
-open is seen. Make your own backup before large changes.
+through a tool server gets no backup, and nothing typed into a shell that is already open is seen. No line is written
+for a shell edit of a file, or for a service called another way (`$HA_URL/api/services/…`,
+`http://homeassistant:8123/api/services/…`, `hass-cli service call`). Make your own backup before large changes.
 
 ## Configuration options
 
