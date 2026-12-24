@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - Fixed: changes made in the console were not written to the audit log (`ha-audit`) and no automatic backup was made
   before a risky change, although the documentation and Codex's own instructions said both happen. Both now do: a
