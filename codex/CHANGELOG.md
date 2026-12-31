@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.1
+## 0.6.2
 
 - Fixed: when the safety backup before a change failed, Codex was not told, and no further backup was tried for ten
   minutes. Codex is now told that there is no new restore point and why, and the next risky change tries again. A patch
@@ -11,10 +11,12 @@
 - ha-agent-core 0.18.0 → [0.18.1](https://github.com/LayerTM/ha-agent-core/releases/tag/v0.18.1): the three changes
   above and newer console font files (`@fontsource/jetbrains-mono` 6.0.2), which add the Vietnamese letters and leave
   `Ă` to the browser's fallback font.
-- hass-mcp 0.8.2 → [0.12.0](https://github.com/voska/hass-mcp/releases/tag/v0.12.0). In the console's Home Assistant
-  tools, a `toggle` of a cover is now refused (open or close it instead), complete entity lists are no longer cut off,
-  date and time values with an offset are converted to UTC, errors from Home Assistant are reported instead of an
-  empty list, and an accepted Home Assistant restart is reported as accepted.
+- hass-mcp 0.8.2 → [0.12.1](https://github.com/voska/hass-mcp/releases/tag/v0.12.1). In the console's Home Assistant
+  tools, a zero or negative limit for listing or searching entities is refused, the error log's integration filter
+  also matches the integration's submodules and custom components, a `toggle` of a cover is now refused (open or close
+  it instead), complete entity lists are no longer cut off, date and time values with an offset are converted to UTC,
+  errors from Home Assistant are reported instead of an empty list, and an accepted Home Assistant restart is reported
+  as accepted.
 - Debian packages from the 2026-12-31 snapshot.
 
 ## 0.6.0

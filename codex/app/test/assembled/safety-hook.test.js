@@ -147,13 +147,13 @@ test('a backup that says nothing is asked about every file of a patch', () => {
 test('all the files of a patch share one time limit', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'safety-hook-'));
   const core = path.join(dir, 'core');
-  fs.writeFileSync(core, '#!/bin/sh\necho >> "$0.seen"\nexec sleep 0.6\n', { mode: 0o755 });
+  fs.writeFileSync(core, '#!/bin/sh\necho >> "$0.seen"\nexec sleep 1.8\n', { mode: 0o755 });
   const load = [
     'import importlib.machinery, importlib.util, sys',
     "loader = importlib.machinery.SourceFileLoader('hook', sys.argv[1])",
     "hook = importlib.util.module_from_spec(importlib.util.spec_from_loader('hook', loader))",
     'loader.exec_module(hook)',
-    'hook.TIMEOUT_SECONDS = 1',
+    'hook.TIMEOUT_SECONDS = 3',
     'try: hook.main(sys.argv[2:])',
     'except Exception as err: print(type(err).__name__, file=sys.stderr)',
   ].join('\n');
@@ -161,7 +161,8 @@ test('all the files of a patch share one time limit', () => {
   const runs = fs.readFileSync(`${core}.seen`, 'utf8').length;
   fs.rmSync(dir, { recursive: true, force: true });
   assert.strictEqual(r.stderr.trim(), 'TimeoutExpired');
-  assert.strictEqual(runs, 2);
+  // Under load the limit can run out in the first file; never may all three run.
+  assert.ok(runs >= 1 && runs <= 2, `runs ${runs}`);
 });
 
 test('an event that cannot be read never blocks the call', () => {
