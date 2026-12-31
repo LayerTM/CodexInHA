@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.1
 
 - Fixed: when the safety backup before a change failed, Codex was not told, and no further backup was tried for ten
   minutes. Codex is now told that there is no new restore point and why, and the next risky change tries again. A patch
