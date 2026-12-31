@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- hass-mcp 0.8.2 → [0.12.0](https://github.com/voska/hass-mcp/releases/tag/v0.12.0). In the console's Home Assistant
+  tools, a `toggle` of a cover is now refused (open or close it instead), complete entity lists are no longer cut off,
+  date and time values with an offset are converted to UTC, errors from Home Assistant are reported instead of an
+  empty list, and an accepted Home Assistant restart is reported as accepted.
+- Debian packages from the 2026-12-31 snapshot.
+
 ## 0.6.0
 
 - Fixed: changes made in the console were not written to the audit log (`ha-audit`) and no automatic backup was made

@@ -190,7 +190,8 @@ In the console, two hooks run before each tool call. They never block it.
   `homeassistant/stop` service address), before `rm`, `rmdir`, `truncate` or `shred` on a full path under
   `/homeassistant` or `/config`, and before an `apply_patch` edit of a file there, a backup of Home Assistant Core is
   made, at most one in ten minutes. The newest three automatic backups are kept. A backup that fails is logged as
-  `backup FAILED` and the call goes ahead.
+  `backup FAILED`, Codex is told that there is no new restore point and why, and the call goes ahead. The next risky
+  change tries again.
 
 The hooks see the calls Codex makes, not what happens inside them: a file changed by a shell command (`sed`, `>`) or
 through a tool server gets no backup, and nothing typed into a shell that is already open is seen. No line is written

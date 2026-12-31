@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """The console's safety net: a PreToolUse hook in front of a core script.
 
-usage: codex-safety-hook <core script>
+usage: codex-safety-hook [--stop-after-report] <core script>
 
 The app's CLI configuration runs it twice for every tool call, once in front of
 cc-hook-backup (a Home Assistant backup before a risky change) and once in
@@ -13,8 +13,14 @@ per file the patch names.
 Both run BEFORE the call, because the CLI sends no event after a tool call that
 failed: a line written afterwards would be missing for exactly those calls.
 
-It never blocks a call and never answers for it: the exit status is 0 and the
-core script's output is dropped, whatever happens.
+It never blocks a call and never answers for it: the exit status is 0 whatever
+happens. Of the core script's output one thing is passed on, the context it has
+for the model (`hookSpecificOutput.additionalContext`, how cc-hook-backup says
+its backup failed). Everything else is dropped.
+
+With --stop-after-report the script is not run again for the same call once it
+has said something: after a failed backup the next file of a patch would only
+spend the hook's time on another attempt.
 
 Prompt API runs start with the CLI's hooks switched off, so this does not run
 there; the prompt server writes their audit lines itself.
@@ -24,9 +30,10 @@ import os
 import re
 import subprocess
 import sys
+import time
 
-# Longer than cc-hook-backup allows its backup (150 s), shorter than the timeout
-# the CLI gives this hook.
+# For the whole hook, however many files a patch names: longer than cc-hook-backup
+# allows its backup (150 s), shorter than the timeout the CLI gives this hook.
 TIMEOUT_SECONDS = 180
 
 # A header line with its padding already stripped. The CLI ignores padding
@@ -50,17 +57,40 @@ def translate(event):
     return [{**event, "tool_name": "Edit", "tool_input": {"file_path": path}} for path in paths]
 
 
-def main(core):
+def report(output):
+    """What the core script has for the model, or None."""
+    try:
+        said = json.loads(output)["hookSpecificOutput"]
+        event, context = said["hookEventName"], said["additionalContext"]
+    except (ValueError, TypeError, KeyError):
+        return None
+    if event != "PreToolUse" or not isinstance(context, str) or not context:
+        return None
+    return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": context}}
+
+
+def main(args):
+    stop_after_report = args[0] == "--stop-after-report"
+    core = args[1] if stop_after_report else args[0]
+    deadline = time.monotonic() + TIMEOUT_SECONDS
+    told = False
     for event in translate(json.load(sys.stdin)):
-        subprocess.run(
-            [core], input=json.dumps(event).encode(), timeout=TIMEOUT_SECONDS, check=False,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        run = subprocess.run(
+            [core], input=json.dumps(event).encode(), timeout=max(0, deadline - time.monotonic()),
+            check=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         )
+        said = report(run.stdout)
+        if said and not told:
+            # At once: a later file that runs out of time must not lose it.
+            print(json.dumps(said), flush=True)
+            told = True
+        if said and stop_after_report:
+            break
 
 
 if __name__ == "__main__":
     try:
-        main(sys.argv[1])
+        main(sys.argv[1:])
     except Exception as err:  # a safety net that fails must not stop the work
         print(f"codex-safety-hook: {type(err).__name__}", file=sys.stderr)
     sys.exit(0)

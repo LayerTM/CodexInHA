@@ -243,7 +243,8 @@ env = { API_KEY = "your-api-key" }
   restart/stop/update/rebuild, before `rm`/`rmdir`/`truncate`/`shred` on a full path under
   `/homeassistant` or `/config`, and before an `apply_patch` edit of a file there (at most one in
   ten minutes; the newest three are kept). Nothing else triggers it: before changing files with a
-  shell command or through a tool server, run `ha-backup` yourself.
+  shell command or through a tool server, run `ha-backup` yourself. If you are told that this backup
+  failed, there is no new restore point: the change still goes ahead, so tell the user.
 - **Audit log.** Service calls made through `http://supervisor/core/api/services/…`, `ha core` and
   backup commands, `apply_patch` edits under the config and tool-server changes are recorded before they
   run — the user can review them with `ha-audit`. A line means the call was made, not that it succeeded
