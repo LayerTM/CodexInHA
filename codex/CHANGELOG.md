@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: when the safety backup before a change failed, Codex was not told, and no further backup was tried for ten
+  minutes. Codex is now told that there is no new restore point and why, and the next risky change tries again. A patch
+  of several files makes one attempt.
+- Security: typed secrets (tokens, passwords, API keys, alarm and lock codes) in a command or a tool's arguments are now
+  masked in the audit log (`ha-audit`). A secret passed without a name that marks it is not recognised.
+- Fixed: service calls made through any Home Assistant address, or with `hass-cli`, are now recorded in the audit log.
+- ha-agent-core 0.18.0 → [0.18.1](https://github.com/LayerTM/ha-agent-core/releases/tag/v0.18.1): the three changes
+  above and newer console font files (`@fontsource/jetbrains-mono` 6.0.2), which add the Vietnamese letters and leave
+  `Ă` to the browser's fallback font.
+- hass-mcp 0.8.2 → [0.12.0](https://github.com/voska/hass-mcp/releases/tag/v0.12.0). In the console's Home Assistant
+  tools, a `toggle` of a cover is now refused (open or close it instead), complete entity lists are no longer cut off,
+  date and time values with an offset are converted to UTC, errors from Home Assistant are reported instead of an
+  empty list, and an accepted Home Assistant restart is reported as accepted.
+- Debian packages from the 2026-12-31 snapshot.
+
 ## 0.6.0
 
 - Fixed: changes made in the console were not written to the audit log (`ha-audit`) and no automatic backup was made

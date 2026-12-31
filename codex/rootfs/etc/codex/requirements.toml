@@ -17,7 +17,7 @@ statusMessage = "Checking for protected files"
 
 [[hooks.PreToolUse.hooks]]
 type = "command"
-command = "/usr/local/bin/codex-safety-hook /usr/local/bin/cc-hook-backup"
+command = "/usr/local/bin/codex-safety-hook --stop-after-report /usr/local/bin/cc-hook-backup"
 timeout = 200
 statusMessage = "Making a safety backup if the change is risky"
 
