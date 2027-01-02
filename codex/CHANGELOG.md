@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Base image 9.6.0 → [9.7.0](https://github.com/hassio-addons/app-debian-base/releases/tag/v9.7.0): the add-on stops
+  faster and the log no longer reports each step of starting and stopping.
+- hass-mcp 0.12.1 → [0.12.3](https://github.com/voska/hass-mcp/releases/tag/v0.12.3): more secrets are redacted, and a
+  `toggle`, `turn_on` or `turn_off` with a target it does not support is refused.
+
 ## 0.6.2
 
 - Fixed: when the safety backup before a change failed, Codex was not told, and no further backup was tried for ten
